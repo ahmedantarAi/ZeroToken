@@ -123,6 +123,10 @@ zt ui --repo .
 
 ![ZeroToken Local Web UI — Benchmarks view with 15-task suite and Tier filter](docs/assets/ui-benchmarks.png)
 
+**Interactive Walkthrough Demo (Dark Mode)**
+
+![ZeroToken Local Web UI — Interactive Walkthrough Demo](docs/assets/demo.gif)
+
 ### 5. Roll Back a Run Safely & View Telemetry
 
 ```bash
