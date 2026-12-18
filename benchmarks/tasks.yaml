@@ -1,0 +1,2498 @@
+version: 1
+name: zerotoken-v1-python-15
+description: >
+  Reproducible 15-task stdlib-only Python coding benchmark across Tier 1 (local),
+  Tier 2 (single-CLI planner), and Tier 3 (adversarial council + evidence review).
+
+tasks:
+  # =========================================================================
+  # TIER 1 — Localized fixes, helpers, renames, annotations (5 tasks)
+  # =========================================================================
+
+  - id: t1_bugfix_discount
+    title: Fix discount calculation and bounds validation
+    expected_tier: 1
+    task: >
+      Fix bug in calculate_discount inside src/pricing.py: validate that price is
+      non-negative and percent is within 0..100 (raising ValueError otherwise),
+      compute the discounted price accurately instead of adding the discount, and
+      round the result to 2 decimal places.
+    verification_cmd: "pytest -q"
+    files:
+      pytest.ini: |
+        [pytest]
+        pythonpath = .
+      src/__init__.py: ""
+      src/pricing.py: |
+        def calculate_discount(price: float, percent: float) -> float:
+            """Return price after applying a percentage discount."""
+            return price + (price * (percent / 100.0))
+      tests/test_pricing.py: |
+        import pytest
+        from src.pricing import calculate_discount
+
+
+        def test_standard_discount() -> None:
+            assert calculate_discount(100.0, 20.0) == 80.0
+            assert calculate_discount(49.99, 15.0) == 42.49
+
+
+        def test_boundary_percentages() -> None:
+            assert calculate_discount(50.0, 0.0) == 50.0
+            assert calculate_discount(50.0, 100.0) == 0.0
+
+
+        def test_invalid_inputs_raise_value_error() -> None:
+            with pytest.raises(ValueError):
+                calculate_discount(-10.0, 10.0)
+            with pytest.raises(ValueError):
+                calculate_discount(10.0, -1.0)
+            with pytest.raises(ValueError):
+                calculate_discount(10.0, 101.0)
+    reference_solution:
+      src/pricing.py: |
+        def calculate_discount(price: float, percent: float) -> float:
+            """Return price after applying a percentage discount."""
+            if price < 0:
+                raise ValueError("price must be non-negative")
+            if not 0.0 <= percent <= 100.0:
+                raise ValueError("percent must be between 0 and 100")
+            return round(price - (price * (percent / 100.0)), 2)
+
+  - id: t1_helper_slugify
+    title: Implement ASCII URL slugify helper
+    expected_tier: 1
+    task: >
+      Complete the simple helper slugify in src/text_utils.py: normalize Unicode text
+      with NFKD ASCII folding, lowercase the string, collapse non-alphanumeric runs
+      into single hyphens, strip leading/trailing hyphens, and honor optional
+      max_length without leaving a trailing hyphen.
+    verification_cmd: "pytest -q"
+    files:
+      pytest.ini: |
+        [pytest]
+        pythonpath = .
+      src/__init__.py: ""
+      src/text_utils.py: |
+        def slugify(text: str, max_length: int | None = None) -> str:
+            """Convert arbitrary text into a lowercase URL-safe ASCII slug."""
+            return text.lower().replace(" ", "-")
+      tests/test_text_utils.py: |
+        from src.text_utils import slugify
+
+
+        def test_basic_and_punctuation_collapse() -> None:
+            assert slugify("  Hello,   World!! ") == "hello-world"
+            assert slugify("foo---bar__baz") == "foo-bar-baz"
+
+
+        def test_unicode_folding() -> None:
+            assert slugify("Café Crème Brûlée") == "cafe-creme-brulee"
+
+
+        def test_max_length_trims_trailing_hyphen() -> None:
+            assert slugify("hello world example", max_length=12) == "hello-world"
+            assert slugify("alpha-beta", max_length=5) == "alpha"
+            assert slugify("   ", max_length=10) == ""
+    reference_solution:
+      src/text_utils.py: |
+        import re
+        import unicodedata
+
+
+        def slugify(text: str, max_length: int | None = None) -> str:
+            """Convert arbitrary text into a lowercase URL-safe ASCII slug."""
+            normalized = unicodedata.normalize("NFKD", text)
+            ascii_text = normalized.encode("ascii", "ignore").decode("ascii").lower()
+            slug = re.sub(r"[^a-z0-9]+", "-", ascii_text).strip("-")
+            if max_length is not None:
+                if max_length <= 0:
+                    return ""
+                slug = slug[:max_length].rstrip("-")
+            return slug
+
+  - id: t1_rename_symbol
+    title: Rename calc_avg to compute_mean across two files
+    expected_tier: 1
+    task: >
+      Rename calc_avg to compute_mean in src/stats_utils.py, raise ValueError when
+      values is empty, and update the import and call site in src/report.py.
+    verification_cmd: "pytest -q"
+    files:
+      pytest.ini: |
+        [pytest]
+        pythonpath = .
+      src/__init__.py: ""
+      src/stats_utils.py: |
+        def calc_avg(values: list[float]) -> float:
+            return sum(values) / len(values)
+      src/report.py: |
+        from src.stats_utils import calc_avg
+
+
+        def format_mean_report(label: str, values: list[float]) -> str:
+            mean = calc_avg(values)
+            return f"{label}: {mean:.2f}"
+      tests/test_stats_utils.py: |
+        import pytest
+        import src.stats_utils as stats_utils
+        from src.report import format_mean_report
+
+
+        def test_compute_mean_symbol_and_values() -> None:
+            assert hasattr(stats_utils, "compute_mean")
+            assert not hasattr(stats_utils, "calc_avg")
+            assert stats_utils.compute_mean([2.0, 4.0, 6.0]) == 4.0
+
+
+        def test_compute_mean_empty_raises() -> None:
+            with pytest.raises(ValueError):
+                stats_utils.compute_mean([])
+
+
+        def test_report_uses_compute_mean() -> None:
+            assert format_mean_report("Latency", [1.0, 2.0, 3.0]) == "Latency: 2.00"
+    reference_solution:
+      src/stats_utils.py: |
+        def compute_mean(values: list[float]) -> float:
+            if not values:
+                raise ValueError("values must not be empty")
+            return sum(values) / len(values)
+      src/report.py: |
+        from src.stats_utils import compute_mean
+
+
+        def format_mean_report(label: str, values: list[float]) -> str:
+            mean = compute_mean(values)
+            return f"{label}: {mean:.2f}"
+
+  - id: t1_type_hints_and_docstring
+    title: Fix duration parser bug and add type hints and docstring
+    expected_tier: 1
+    task: >
+      Fix bug in parse_duration in src/time_parse.py and add full Python type hints
+      and a clear docstring: parse combined duration tokens like "1h30m15s", "45s",
+      or "2h" (case-insensitive, optional whitespace) into integer total seconds, and
+      raise ValueError on empty, negative, or malformed inputs.
+    verification_cmd: "pytest -q"
+    files:
+      pytest.ini: |
+        [pytest]
+        pythonpath = .
+      src/__init__.py: ""
+      src/time_parse.py: |
+        def parse_duration(spec):
+            if spec.endswith("s"):
+                return int(spec[:-1])
+            return 0
+      tests/test_time_parse.py: |
+        import inspect
+        import pytest
+        from src.time_parse import parse_duration
+
+
+        def test_parse_combined_durations() -> None:
+            assert parse_duration("45s") == 45
+            assert parse_duration("2m") == 120
+            assert parse_duration("1h30m15s") == 5415
+            assert parse_duration(" 2H 5m ") == 7500
+
+
+        def test_invalid_durations_raise_value_error() -> None:
+            for bad in ("", "   ", "-5s", "10x", "abc", "1h-2m"):
+                with pytest.raises(ValueError):
+                    parse_duration(bad)
+
+
+        def test_type_hints_and_docstring_present() -> None:
+            sig = inspect.signature(parse_duration)
+            assert sig.parameters["spec"].annotation is str
+            assert sig.return_annotation is int
+            assert parse_duration.__doc__ and len(parse_duration.__doc__.strip()) >= 10
+    reference_solution:
+      src/time_parse.py: |
+        import re
+
+        _FULL_RE = re.compile(r"^(?:\s*\d+\s*[hms])+\s*$", re.IGNORECASE)
+        _TOKEN_RE = re.compile(r"(\d+)\s*([hms])", re.IGNORECASE)
+        _MULTIPLIERS = {"h": 3600, "m": 60, "s": 1}
+
+
+        def parse_duration(spec: str) -> int:
+            """Parse combined duration tokens like '1h30m15s' into integer total seconds."""
+            if not spec or not _FULL_RE.match(spec):
+                raise ValueError(f"Invalid duration specification: {spec!r}")
+            return sum(
+                int(amount) * _MULTIPLIERS[unit.lower()]
+                for amount, unit in _TOKEN_RE.findall(spec)
+            )
+
+  - id: t1_lru_eviction_bug
+    title: Fix LRU eviction order bug in BoundedDict helper
+    expected_tier: 1
+    task: >
+      Fix bug in the simple BoundedDict helper in src/cache_helper.py: validate
+      capacity > 0 in __init__ (raising ValueError otherwise), refresh key recency
+      on get(), and ensure updating an existing key in set() refreshes recency
+      without falsely evicting another entry.
+    verification_cmd: "pytest -q"
+    files:
+      pytest.ini: |
+        [pytest]
+        pythonpath = .
+      src/__init__.py: ""
+      src/cache_helper.py: |
+        from collections import OrderedDict
+        from typing import Generic, TypeVar
+
+        K = TypeVar("K")
+        V = TypeVar("V")
+
+
+        class BoundedDict(Generic[K, V]):
+            """Simple fixed-capacity LRU key-value cache."""
+
+            def __init__(self, capacity: int) -> None:
+                self.capacity = capacity
+                self._items: OrderedDict[K, V] = OrderedDict()
+
+            def get(self, key: K, default: V | None = None) -> V | None:
+                return self._items.get(key, default)
+
+            def set(self, key: K, value: V) -> None:
+                if len(self._items) >= self.capacity:
+                    self._items.popitem(last=False)
+                self._items[key] = value
+
+            def __len__(self) -> int:
+                return len(self._items)
+      tests/test_cache_helper.py: |
+        import pytest
+        from src.cache_helper import BoundedDict
+
+
+        def test_get_refreshes_lru_order() -> None:
+            cache: BoundedDict[str, int] = BoundedDict(2)
+            cache.set("a", 1)
+            cache.set("b", 2)
+            assert cache.get("a") == 1
+            cache.set("c", 3)
+            assert cache.get("b") is None
+            assert cache.get("a") == 1
+            assert cache.get("c") == 3
+
+
+        def test_set_existing_key_does_not_evict() -> None:
+            cache: BoundedDict[str, int] = BoundedDict(2)
+            cache.set("a", 1)
+            cache.set("b", 2)
+            cache.set("b", 20)
+            assert len(cache) == 2
+            cache.set("a", 10)
+            assert len(cache) == 2
+            cache.set("c", 3)
+            assert cache.get("b") is None
+            assert cache.get("a") == 10
+            assert cache.get("c") == 3
+
+
+        def test_invalid_capacity_raises() -> None:
+            with pytest.raises(ValueError):
+                BoundedDict(0)
+            with pytest.raises(ValueError):
+                BoundedDict(-3)
+    reference_solution:
+      src/cache_helper.py: |
+        from collections import OrderedDict
+        from typing import Generic, TypeVar
+
+        K = TypeVar("K")
+        V = TypeVar("V")
+
+
+        class BoundedDict(Generic[K, V]):
+            """Simple fixed-capacity LRU key-value cache."""
+
+            def __init__(self, capacity: int) -> None:
+                if capacity <= 0:
+                    raise ValueError("capacity must be positive")
+                self.capacity = capacity
+                self._items: OrderedDict[K, V] = OrderedDict()
+
+            def get(self, key: K, default: V | None = None) -> V | None:
+                if key not in self._items:
+                    return default
+                self._items.move_to_end(key)
+                return self._items[key]
+
+            def set(self, key: K, value: V) -> None:
+                if key in self._items:
+                    self._items[key] = value
+                    self._items.move_to_end(key)
+                    return
+                if len(self._items) >= self.capacity:
+                    self._items.popitem(last=False)
+                self._items[key] = value
+
+            def __len__(self) -> int:
+                return len(self._items)
+
+  # =========================================================================
+  # TIER 2 — Multi-file refactors and feature implementations (5 tasks)
+  # =========================================================================
+
+  - id: t2_refactor_csv_pipeline
+    title: Refactor CSV validation and aggregation pipeline
+    expected_tier: 2
+    task: >
+      Refactor the CSV processing pipeline across src/csv_loader.py, src/validator.py,
+      and src/aggregator.py: parse CSV text with headers (item,category,qty,unit_price),
+      validate each row collecting structured RowError records for missing fields,
+      non-positive quantities, or negative/non-numeric prices without crashing, and
+      aggregate valid rows into per-category count, total_qty, and total_revenue
+      rounded to 2 decimals.
+    verification_cmd: "pytest -q"
+    files:
+      pytest.ini: |
+        [pytest]
+        pythonpath = .
+      src/__init__.py: ""
+      src/csv_loader.py: |
+        import csv
+        import io
+
+
+        def load_csv_rows(csv_text: str) -> list[dict[str, str]]:
+            reader = csv.DictReader(io.StringIO(csv_text.strip()))
+            return [dict(row) for row in reader]
+      src/validator.py: |
+        from dataclasses import dataclass
+
+
+        @dataclass(frozen=True)
+        class ValidRecord:
+            item: str
+            category: str
+            qty: int
+            unit_price: float
+
+
+        @dataclass(frozen=True)
+        class RowError:
+            row_number: int
+            reason: str
+
+
+        def validate_rows(
+            rows: list[dict[str, str]],
+        ) -> tuple[list[ValidRecord], list[RowError]]:
+            # Incomplete: does not validate or collect RowError instances
+            records: list[ValidRecord] = []
+            for row in rows:
+                records.append(
+                    ValidRecord(
+                        item=row.get("item", ""),
+                        category=row.get("category", ""),
+                        qty=int(row.get("qty", "0")),
+                        unit_price=float(row.get("unit_price", "0")),
+                    )
+                )
+            return records, []
+      src/aggregator.py: |
+        from src.csv_loader import load_csv_rows
+        from src.validator import RowError, ValidRecord, validate_rows
+
+
+        def summarize_csv(
+            csv_text: str,
+        ) -> tuple[dict[str, dict[str, float | int]], list[RowError]]:
+            rows = load_csv_rows(csv_text)
+            valid, errors = validate_rows(rows)
+            _ = valid
+            return {}, errors
+      tests/test_csv_pipeline.py: |
+        from src.aggregator import summarize_csv
+
+
+        def test_valid_and_invalid_rows_collected() -> None:
+            data = (
+                "item,category,qty,unit_price\n"
+                "Notebook,stationery,3,4.50\n"
+                "Pen,stationery,0,1.20\n"
+                "Monitor,electronics,2,199.99\n"
+                ",electronics,1,50.00\n"
+                "Mouse,electronics,1,-5.00\n"
+                "Cable,electronics,2,not_a_number\n"
+            )
+            summary, errors = summarize_csv(data)
+            assert summary == {
+                "stationery": {"count": 1, "total_qty": 3, "total_revenue": 13.5},
+                "electronics": {"count": 1, "total_qty": 2, "total_revenue": 399.98},
+            }
+            assert [e.row_number for e in errors] == [2, 4, 5, 6]
+
+
+        def test_multiple_valid_rows_same_category() -> None:
+            data = (
+                "item,category,qty,unit_price\n"
+                "A,books,2,10.00\n"
+                "B,books,1,5.25\n"
+            )
+            summary, errors = summarize_csv(data)
+            assert errors == []
+            assert summary == {
+                "books": {"count": 2, "total_qty": 3, "total_revenue": 25.25}
+            }
+    reference_solution:
+      src/validator.py: |
+        from dataclasses import dataclass
+
+
+        @dataclass(frozen=True)
+        class ValidRecord:
+            item: str
+            category: str
+            qty: int
+            unit_price: float
+
+
+        @dataclass(frozen=True)
+        class RowError:
+            row_number: int
+            reason: str
+
+
+        def validate_rows(
+            rows: list[dict[str, str]],
+        ) -> tuple[list[ValidRecord], list[RowError]]:
+            records: list[ValidRecord] = []
+            errors: list[RowError] = []
+            for idx, row in enumerate(rows, start=1):
+                item = (row.get("item") or "").strip()
+                category = (row.get("category") or "").strip()
+                if not item or not category:
+                    errors.append(RowError(row_number=idx, reason="Missing item or category"))
+                    continue
+                try:
+                    qty = int((row.get("qty") or "").strip())
+                except ValueError:
+                    errors.append(RowError(row_number=idx, reason="Invalid qty"))
+                    continue
+                if qty <= 0:
+                    errors.append(RowError(row_number=idx, reason="qty must be positive"))
+                    continue
+                try:
+                    unit_price = float((row.get("unit_price") or "").strip())
+                except ValueError:
+                    errors.append(RowError(row_number=idx, reason="Invalid unit_price"))
+                    continue
+                if unit_price < 0:
+                    errors.append(RowError(row_number=idx, reason="unit_price must be non-negative"))
+                    continue
+                records.append(
+                    ValidRecord(
+                        item=item,
+                        category=category,
+                        qty=qty,
+                        unit_price=unit_price,
+                    )
+                )
+            return records, errors
+      src/aggregator.py: |
+        from src.csv_loader import load_csv_rows
+        from src.validator import RowError, validate_rows
+
+
+        def summarize_csv(
+            csv_text: str,
+        ) -> tuple[dict[str, dict[str, float | int]], list[RowError]]:
+            rows = load_csv_rows(csv_text)
+            valid, errors = validate_rows(rows)
+            summary: dict[str, dict[str, float | int]] = {}
+            for rec in valid:
+                bucket = summary.setdefault(
+                    rec.category,
+                    {"count": 0, "total_qty": 0, "total_revenue": 0.0},
+                )
+                bucket["count"] = int(bucket["count"]) + 1
+                bucket["total_qty"] = int(bucket["total_qty"]) + rec.qty
+                bucket["total_revenue"] = round(
+                    float(bucket["total_revenue"]) + (rec.qty * rec.unit_price),
+                    2,
+                )
+            return summary, errors
+
+  - id: t2_implement_rate_limiter
+    title: Implement injectable-clock token-bucket rate limiter
+    expected_tier: 2
+    task: >
+      Implement a token-bucket rate limiter feature across src/clock.py,
+      src/limiter.py, and src/middleware.py: support an injectable FakeClock in
+      src/clock.py, per-client refill capped at capacity in TokenBucketLimiter
+      (src/limiter.py) returning Decision(allowed, remaining, retry_after_sec),
+      and route-level check_request enforcement in src/middleware.py.
+    verification_cmd: "pytest -q"
+    files:
+      pytest.ini: |
+        [pytest]
+        pythonpath = .
+      src/__init__.py: ""
+      src/clock.py: |
+        from typing import Protocol
+
+
+        class Clock(Protocol):
+            def now(self) -> float: ...
+
+
+        class FakeClock:
+            def __init__(self, initial: float = 0.0) -> None:
+                self._now = initial
+
+            def now(self) -> float:
+                return self._now
+
+            def advance(self, seconds: float) -> None:
+                self._now += seconds
+      src/limiter.py: |
+        from dataclasses import dataclass
+        from src.clock import Clock
+
+
+        @dataclass(frozen=True)
+        class RateDecision:
+            allowed: bool
+            remaining: float
+            retry_after_sec: float
+
+
+        class TokenBucketLimiter:
+            def __init__(self, capacity: float, refill_per_sec: float, clock: Clock) -> None:
+                self.capacity = capacity
+                self.refill_per_sec = refill_per_sec
+                self.clock = clock
+
+            def allow(self, client_id: str, cost: float = 1.0) -> RateDecision:
+                _ = client_id, cost
+                return RateDecision(allowed=True, remaining=self.capacity, retry_after_sec=0.0)
+      src/middleware.py: |
+        from src.limiter import RateDecision, TokenBucketLimiter
+
+
+        class RateLimitExceeded(Exception):
+            def __init__(self, retry_after_sec: float) -> None:
+                self.retry_after_sec = retry_after_sec
+                super().__init__(f"Rate limit exceeded; retry after {retry_after_sec:.2f}s")
+
+
+        def check_request(
+            limiter: TokenBucketLimiter,
+            client_id: str,
+            cost: float = 1.0,
+        ) -> RateDecision:
+            decision = limiter.allow(client_id, cost=cost)
+            if not decision.allowed:
+                raise RateLimitExceeded(decision.retry_after_sec)
+            return decision
+      tests/test_rate_limiter.py: |
+        import pytest
+        from src.clock import FakeClock
+        from src.limiter import TokenBucketLimiter
+        from src.middleware import RateLimitExceeded, check_request
+
+
+        def test_burst_depletion_and_refill() -> None:
+            clock = FakeClock(100.0)
+            limiter = TokenBucketLimiter(capacity=3.0, refill_per_sec=1.0, clock=clock)
+
+            d1 = limiter.allow("u1")
+            d2 = limiter.allow("u1")
+            d3 = limiter.allow("u1")
+            assert d1.allowed and d1.remaining == 2.0
+            assert d2.allowed and d2.remaining == 1.0
+            assert d3.allowed and d3.remaining == 0.0
+
+            blocked = limiter.allow("u1")
+            assert blocked.allowed is False
+            assert blocked.retry_after_sec == pytest.approx(1.0)
+
+            clock.advance(2.5)
+            d4 = limiter.allow("u1", cost=2.0)
+            assert d4.allowed is True
+            assert d4.remaining == pytest.approx(0.5)
+
+
+        def test_clients_isolated_and_middleware_raises() -> None:
+            clock = FakeClock(0.0)
+            limiter = TokenBucketLimiter(capacity=1.0, refill_per_sec=0.5, clock=clock)
+            assert check_request(limiter, "alice").allowed is True
+            assert check_request(limiter, "bob").allowed is True
+
+            with pytest.raises(RateLimitExceeded) as exc_info:
+                check_request(limiter, "alice")
+            assert exc_info.value.retry_after_sec == pytest.approx(2.0)
+    reference_solution:
+      src/limiter.py: |
+        from dataclasses import dataclass
+        from src.clock import Clock
+
+
+        @dataclass(frozen=True)
+        class RateDecision:
+            allowed: bool
+            remaining: float
+            retry_after_sec: float
+
+
+        class TokenBucketLimiter:
+            def __init__(self, capacity: float, refill_per_sec: float, clock: Clock) -> None:
+                self.capacity = capacity
+                self.refill_per_sec = refill_per_sec
+                self.clock = clock
+                self._buckets: dict[str, tuple[float, float]] = {}
+
+            def allow(self, client_id: str, cost: float = 1.0) -> RateDecision:
+                now = self.clock.now()
+                tokens, last_ts = self._buckets.get(client_id, (self.capacity, now))
+                elapsed = max(0.0, now - last_ts)
+                tokens = min(self.capacity, tokens + elapsed * self.refill_per_sec)
+                if tokens >= cost:
+                    tokens -= cost
+                    self._buckets[client_id] = (tokens, now)
+                    return RateDecision(allowed=True, remaining=tokens, retry_after_sec=0.0)
+                self._buckets[client_id] = (tokens, now)
+                deficit = cost - tokens
+                retry_after = deficit / self.refill_per_sec if self.refill_per_sec > 0 else 0.0
+                return RateDecision(allowed=False, remaining=tokens, retry_after_sec=retry_after)
+
+  - id: t2_integrate_template_renderer
+    title: Implement and integrate template filters and nested variable lookup
+    expected_tier: 2
+    task: >
+      Implement and integrate the template rendering feature across src/parser.py,
+      src/filters.py, and src/renderer.py: parse {{ expr | filter1 | filter2("arg") }}
+      placeholders, resolve dotted nested dictionary keys raising TemplateKeyError on
+      missing keys (unless handled by the default filter), and support upper, lower,
+      strip, and default filters.
+    verification_cmd: "pytest -q"
+    files:
+      pytest.ini: |
+        [pytest]
+        pythonpath = .
+      src/__init__.py: ""
+      src/parser.py: |
+        from dataclasses import dataclass
+
+
+        @dataclass(frozen=True)
+        class Placeholder:
+            raw: str
+            var_path: str
+            filters: list[tuple[str, str | None]]
+
+
+        def find_placeholders(template: str) -> list[Placeholder]:
+            _ = template
+            return []
+      src/filters.py: |
+        def apply_filter(value: object, name: str, arg: str | None = None) -> object:
+            _ = name, arg
+            return value
+      src/renderer.py: |
+        class TemplateKeyError(KeyError):
+            pass
+
+
+        def render_template(template: str, context: dict[str, object]) -> str:
+            _ = context
+            return template
+      tests/test_template_renderer.py: |
+        import pytest
+        from src.renderer import TemplateKeyError, render_template
+
+
+        def test_nested_lookup_and_filters() -> None:
+            tpl = "Hello {{ user.name | strip | upper }} from {{ user.city | lower }}!"
+            ctx = {"user": {"name": "  Alice ", "city": "CAIRO"}}
+            assert render_template(tpl, ctx) == "Hello ALICE from cairo!"
+
+
+        def test_default_filter_handles_missing_and_empty() -> None:
+            tpl = "Role: {{ user.role | default(\"guest\") | upper }}"
+            assert render_template(tpl, {"user": {}}) == "Role: GUEST"
+            assert render_template(tpl, {"user": {"role": ""}}) == "Role: GUEST"
+            assert render_template(tpl, {"user": {"role": "admin"}}) == "Role: ADMIN"
+
+
+        def test_missing_key_without_default_raises() -> None:
+            with pytest.raises(TemplateKeyError):
+                render_template("Hi {{ user.missing }}", {"user": {}})
+    reference_solution:
+      src/parser.py: |
+        import re
+        from dataclasses import dataclass
+
+        _PLACEHOLDER_RE = re.compile(r"\{\{(.*?)\}\}", re.DOTALL)
+        _FILTER_ARG_RE = re.compile(r"^([a-zA-Z_][a-zA-Z0-9_]*)\((.*)\)$")
+
+
+        @dataclass(frozen=True)
+        class Placeholder:
+            raw: str
+            var_path: str
+            filters: list[tuple[str, str | None]]
+
+
+        def find_placeholders(template: str) -> list[Placeholder]:
+            placeholders: list[Placeholder] = []
+            for match in _PLACEHOLDER_RE.finditer(template):
+                expr = match.group(1).strip()
+                parts = [p.strip() for p in expr.split("|")]
+                var_path = parts[0]
+                filters: list[tuple[str, str | None]] = []
+                for f_part in parts[1:]:
+                    arg_match = _FILTER_ARG_RE.match(f_part)
+                    if arg_match:
+                        fname = arg_match.group(1)
+                        raw_arg = arg_match.group(2).strip()
+                        if len(raw_arg) >= 2 and raw_arg[0] == raw_arg[-1] and raw_arg[0] in ('"', "'"):
+                            raw_arg = raw_arg[1:-1]
+                        filters.append((fname, raw_arg))
+                    else:
+                        filters.append((f_part, None))
+                placeholders.append(
+                    Placeholder(raw=match.group(0), var_path=var_path, filters=filters)
+                )
+            return placeholders
+      src/filters.py: |
+        def apply_filter(value: object, name: str, arg: str | None = None) -> object:
+            if name == "upper":
+                return str(value).upper()
+            if name == "lower":
+                return str(value).lower()
+            if name == "strip":
+                return str(value).strip()
+            if name == "default":
+                if value is None or value == "":
+                    return "" if arg is None else arg
+                return value
+            raise ValueError(f"Unknown filter: {name}")
+      src/renderer.py: |
+        from src.filters import apply_filter
+        from src.parser import find_placeholders
+
+
+        class TemplateKeyError(KeyError):
+            pass
+
+
+        def _lookup_path(context: dict[str, object], var_path: str) -> tuple[bool, object]:
+            current: object = context
+            for key in var_path.split("."):
+                if isinstance(current, dict) and key in current:
+                    current = current[key]
+                else:
+                    return False, None
+            return True, current
+
+
+        def render_template(template: str, context: dict[str, object]) -> str:
+            rendered = template
+            for ph in find_placeholders(template):
+                found, value = _lookup_path(context, ph.var_path)
+                if not found:
+                    has_default = any(fname == "default" for fname, _ in ph.filters)
+                    if not has_default:
+                        raise TemplateKeyError(ph.var_path)
+                    value = ""
+                for fname, farg in ph.filters:
+                    value = apply_filter(value, fname, farg)
+                rendered = rendered.replace(ph.raw, str(value), 1)
+            return rendered
+
+  - id: t2_refactor_invoice_engine
+    title: Refactor invoice engine with Decimal tax and coupons
+    expected_tier: 2
+    task: >
+      Refactor the invoice billing feature across src/models.py, src/tax.py,
+      src/discounts.py, and src/invoice.py: use Decimal money arithmetic rounded
+      with ROUND_HALF_UP to 2 decimal places, apply percentage or fixed-amount
+      coupons (clamped so discounted subtotal never goes below 0.00), calculate
+      tax only on non-exempt items proportionally after coupon discount, and return
+      an InvoiceSummary with subtotal, discount_total, tax_total, and grand_total.
+    verification_cmd: "pytest -q"
+    files:
+      pytest.ini: |
+        [pytest]
+        pythonpath = .
+      src/__init__.py: ""
+      src/models.py: |
+        from dataclasses import dataclass
+        from decimal import Decimal
+        from typing import Literal
+
+
+        @dataclass(frozen=True)
+        class LineItem:
+            sku: str
+            qty: int
+            unit_price: Decimal
+            tax_exempt: bool = False
+
+
+        @dataclass(frozen=True)
+        class Coupon:
+            code: str
+            kind: Literal["percent", "fixed"]
+            amount: Decimal
+
+
+        @dataclass(frozen=True)
+        class InvoiceSummary:
+            subtotal: Decimal
+            discount_total: Decimal
+            tax_total: Decimal
+            grand_total: Decimal
+      src/tax.py: |
+        from decimal import Decimal
+
+
+        def compute_tax(taxable_amount: Decimal, tax_rate: Decimal) -> Decimal:
+            _ = tax_rate
+            return Decimal("0.00")
+      src/discounts.py: |
+        from decimal import Decimal
+        from src.models import Coupon
+
+
+        def compute_discount(subtotal: Decimal, coupon: Coupon | None) -> Decimal:
+            _ = subtotal, coupon
+            return Decimal("0.00")
+      src/invoice.py: |
+        from decimal import Decimal
+        from src.models import Coupon, InvoiceSummary, LineItem
+
+
+        def generate_invoice(
+            items: list[LineItem],
+            tax_rate: Decimal,
+            coupon: Coupon | None = None,
+        ) -> InvoiceSummary:
+            _ = items, tax_rate, coupon
+            return InvoiceSummary(
+                subtotal=Decimal("0.00"),
+                discount_total=Decimal("0.00"),
+                tax_total=Decimal("0.00"),
+                grand_total=Decimal("0.00"),
+            )
+      tests/test_invoice_engine.py: |
+        from decimal import Decimal
+        from src.invoice import generate_invoice
+        from src.models import Coupon, LineItem
+
+
+        def test_percent_coupon_and_mixed_tax_exempt() -> None:
+            items = [
+                LineItem(sku="A1", qty=2, unit_price=Decimal("25.00"), tax_exempt=False),
+                LineItem(sku="B2", qty=1, unit_price=Decimal("50.00"), tax_exempt=True),
+            ]
+            summary = generate_invoice(
+                items,
+                tax_rate=Decimal("0.10"),
+                coupon=Coupon(code="SAVE20", kind="percent", amount=Decimal("20")),
+            )
+            assert summary.subtotal == Decimal("100.00")
+            assert summary.discount_total == Decimal("20.00")
+            # Taxable base was 50.00 -> after 20% off it is 40.00 -> 10% tax = 4.00
+            assert summary.tax_total == Decimal("4.00")
+            assert summary.grand_total == Decimal("84.00")
+
+
+        def test_fixed_coupon_clamped_to_subtotal() -> None:
+            items = [LineItem(sku="C3", qty=1, unit_price=Decimal("15.00"), tax_exempt=False)]
+            summary = generate_invoice(
+                items,
+                tax_rate=Decimal("0.08"),
+                coupon=Coupon(code="BIG", kind="fixed", amount=Decimal("50.00")),
+            )
+            assert summary.subtotal == Decimal("15.00")
+            assert summary.discount_total == Decimal("15.00")
+            assert summary.tax_total == Decimal("0.00")
+            assert summary.grand_total == Decimal("0.00")
+    reference_solution:
+      src/tax.py: |
+        from decimal import Decimal, ROUND_HALF_UP
+
+
+        def compute_tax(taxable_amount: Decimal, tax_rate: Decimal) -> Decimal:
+            return (taxable_amount * tax_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+      src/discounts.py: |
+        from decimal import Decimal, ROUND_HALF_UP
+        from src.models import Coupon
+
+
+        def compute_discount(subtotal: Decimal, coupon: Coupon | None) -> Decimal:
+            if coupon is None or subtotal <= Decimal("0.00"):
+                return Decimal("0.00")
+            if coupon.kind == "percent":
+                raw = (subtotal * coupon.amount / Decimal("100")).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
+            else:
+                raw = coupon.amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            return max(Decimal("0.00"), min(subtotal, raw))
+      src/invoice.py: |
+        from decimal import Decimal, ROUND_HALF_UP
+        from src.discounts import compute_discount
+        from src.models import Coupon, InvoiceSummary, LineItem
+        from src.tax import compute_tax
+
+
+        def generate_invoice(
+            items: list[LineItem],
+            tax_rate: Decimal,
+            coupon: Coupon | None = None,
+        ) -> InvoiceSummary:
+            subtotal = sum(
+                (item.unit_price * item.qty for item in items),
+                Decimal("0.00"),
+            ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            discount_total = compute_discount(subtotal, coupon)
+            taxable_raw = sum(
+                (item.unit_price * item.qty for item in items if not item.tax_exempt),
+                Decimal("0.00"),
+            )
+            if subtotal > Decimal("0.00") and taxable_raw > Decimal("0.00"):
+                discounted_subtotal = subtotal - discount_total
+                taxable_after_discount = (discounted_subtotal * taxable_raw / subtotal).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
+            else:
+                taxable_after_discount = Decimal("0.00")
+            tax_total = compute_tax(taxable_after_discount, tax_rate)
+            grand_total = (subtotal - discount_total + tax_total).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+            return InvoiceSummary(
+                subtotal=subtotal,
+                discount_total=discount_total,
+                tax_total=tax_total,
+                grand_total=grand_total,
+            )
+
+  - id: t2_implement_cli_router
+    title: Implement subcommand CLI router and typed flag parser
+    expected_tier: 2
+    task: >
+      Implement a subcommand routing and typed flag parsing feature across
+      src/registry.py, src/parser.py, and src/dispatcher.py: register commands with
+      aliases and OptionSpec(name, short, opt_type, default, required), parse
+      --flag value, --flag=value, -f value, boolean flags, and positional args,
+      and raise CommandError on unknown commands, missing required options, or
+      invalid type conversions.
+    verification_cmd: "pytest -q"
+    files:
+      pytest.ini: |
+        [pytest]
+        pythonpath = .
+      src/__init__.py: ""
+      src/registry.py: |
+        from collections.abc import Callable
+        from dataclasses import dataclass, field
+        from typing import Any
+
+
+        class CommandError(ValueError):
+            pass
+
+
+        @dataclass(frozen=True)
+        class OptionSpec:
+            name: str
+            short: str | None = None
+            opt_type: type[Any] = str
+            default: Any = None
+            required: bool = False
+
+
+        @dataclass
+        class CommandSpec:
+            name: str
+            handler: Callable[..., Any]
+            aliases: list[str] = field(default_factory=list)
+            options: list[OptionSpec] = field(default_factory=list)
+
+
+        class CommandRegistry:
+            def __init__(self) -> None:
+                self._commands: dict[str, CommandSpec] = {}
+
+            def register(self, spec: CommandSpec) -> None:
+                self._commands[spec.name] = spec
+
+            def resolve(self, name: str) -> CommandSpec:
+                if name not in self._commands:
+                    raise CommandError(f"Unknown command: {name}")
+                return self._commands[name]
+      src/parser.py: |
+        from typing import Any
+        from src.registry import CommandSpec
+
+
+        def parse_argv(spec: CommandSpec, tokens: list[str]) -> tuple[list[str], dict[str, Any]]:
+            _ = spec
+            return list(tokens), {}
+      src/dispatcher.py: |
+        from typing import Any
+        from src.parser import parse_argv
+        from src.registry import CommandError, CommandRegistry
+
+
+        def dispatch(registry: CommandRegistry, argv: list[str]) -> Any:
+            if not argv:
+                raise CommandError("No command provided")
+            spec = registry.resolve(argv[0])
+            pos, opts = parse_argv(spec, argv[1:])
+            return spec.handler(pos, **opts)
+      tests/test_cli_router.py: |
+        import pytest
+        from src.dispatcher import dispatch
+        from src.registry import CommandError, CommandRegistry, CommandSpec, OptionSpec
+
+
+        def _build_registry() -> CommandRegistry:
+            reg = CommandRegistry()
+
+            def _run(pos: list[str], count: int = 1, verbose: bool = False, tag: str = "x") -> dict:
+                return {"pos": pos, "count": count, "verbose": verbose, "tag": tag}
+
+            reg.register(
+                CommandSpec(
+                    name="deploy",
+                    aliases=["dep"],
+                    handler=_run,
+                    options=[
+                        OptionSpec(name="count", short="c", opt_type=int, default=1),
+                        OptionSpec(name="verbose", short="v", opt_type=bool, default=False),
+                        OptionSpec(name="tag", short="t", opt_type=str, required=True),
+                    ],
+                )
+            )
+            return reg
+
+
+        def test_alias_flags_and_types() -> None:
+            reg = _build_registry()
+            out = dispatch(reg, ["dep", "api", "-c", "3", "--verbose", "--tag=prod"])
+            assert out == {"pos": ["api"], "count": 3, "verbose": True, "tag": "prod"}
+
+
+        def test_errors_on_missing_required_or_bad_int() -> None:
+            reg = _build_registry()
+            with pytest.raises(CommandError):
+                dispatch(reg, ["deploy", "api"])
+            with pytest.raises(CommandError):
+                dispatch(reg, ["deploy", "--tag", "prod", "--count", "abc"])
+            with pytest.raises(CommandError):
+                dispatch(reg, ["unknown"])
+    reference_solution:
+      src/registry.py: |
+        from collections.abc import Callable
+        from dataclasses import dataclass, field
+        from typing import Any
+
+
+        class CommandError(ValueError):
+            pass
+
+
+        @dataclass(frozen=True)
+        class OptionSpec:
+            name: str
+            short: str | None = None
+            opt_type: type[Any] = str
+            default: Any = None
+            required: bool = False
+
+
+        @dataclass
+        class CommandSpec:
+            name: str
+            handler: Callable[..., Any]
+            aliases: list[str] = field(default_factory=list)
+            options: list[OptionSpec] = field(default_factory=list)
+
+
+        class CommandRegistry:
+            def __init__(self) -> None:
+                self._commands: dict[str, CommandSpec] = {}
+                self._aliases: dict[str, str] = {}
+
+            def register(self, spec: CommandSpec) -> None:
+                self._commands[spec.name] = spec
+                for alias in spec.aliases:
+                    self._aliases[alias] = spec.name
+
+            def resolve(self, name: str) -> CommandSpec:
+                canonical = self._aliases.get(name, name)
+                if canonical not in self._commands:
+                    raise CommandError(f"Unknown command: {name}")
+                return self._commands[canonical]
+      src/parser.py: |
+        from typing import Any
+        from src.registry import CommandError, CommandSpec, OptionSpec
+
+
+        def _convert_value(opt: OptionSpec, raw: str) -> Any:
+            if opt.opt_type is bool:
+                lowered = raw.lower()
+                if lowered in ("true", "1", "yes"):
+                    return True
+                if lowered in ("false", "0", "no"):
+                    return False
+                raise CommandError(f"Invalid boolean for --{opt.name}: {raw}")
+            try:
+                return opt.opt_type(raw)
+            except (ValueError, TypeError) as exc:
+                raise CommandError(f"Invalid value for --{opt.name}: {raw}") from exc
+
+
+        def parse_argv(spec: CommandSpec, tokens: list[str]) -> tuple[list[str], dict[str, Any]]:
+            by_long = {f"--{opt.name}": opt for opt in spec.options}
+            by_short = {f"-{opt.short}": opt for opt in spec.options if opt.short}
+            positional: list[str] = []
+            parsed: dict[str, Any] = {}
+
+            idx = 0
+            while idx < len(tokens):
+                tok = tokens[idx]
+                if tok.startswith("--"):
+                    if "=" in tok:
+                        flag, raw_val = tok.split("=", 1)
+                        opt = by_long.get(flag)
+                        if opt is None:
+                            raise CommandError(f"Unknown option: {flag}")
+                        parsed[opt.name] = _convert_value(opt, raw_val)
+                        idx += 1
+                    else:
+                        opt = by_long.get(tok)
+                        if opt is None:
+                            raise CommandError(f"Unknown option: {tok}")
+                        if opt.opt_type is bool:
+                            parsed[opt.name] = True
+                            idx += 1
+                        else:
+                            if idx + 1 >= len(tokens):
+                                raise CommandError(f"Missing value for {tok}")
+                            parsed[opt.name] = _convert_value(opt, tokens[idx + 1])
+                            idx += 2
+                elif tok.startswith("-") and tok != "-":
+                    opt = by_short.get(tok)
+                    if opt is None:
+                        raise CommandError(f"Unknown option: {tok}")
+                    if opt.opt_type is bool:
+                        parsed[opt.name] = True
+                        idx += 1
+                    else:
+                        if idx + 1 >= len(tokens):
+                            raise CommandError(f"Missing value for {tok}")
+                        parsed[opt.name] = _convert_value(opt, tokens[idx + 1])
+                        idx += 2
+                else:
+                    positional.append(tok)
+                    idx += 1
+
+            for opt in spec.options:
+                if opt.name not in parsed:
+                    if opt.required:
+                        raise CommandError(f"Missing required option: --{opt.name}")
+                    parsed[opt.name] = opt.default
+
+            return positional, parsed
+
+  # =========================================================================
+  # TIER 3 — Concurrency, Security, Schema Migration, Async, Distributed (5)
+  # =========================================================================
+
+  - id: t3_concurrency_job_queue
+    title: Redesign concurrent priority job queue with retries and DLQ
+    expected_tier: 3
+    task: >
+      Redesign concurrency and thread-safe scheduling across src/queue_store.py,
+      src/worker_pool.py, and src/scheduler.py: maintain priority ordering (lower
+      priority number first, FIFO within equal priority), execute jobs across a
+      multi-threaded WorkerPool, retry failing jobs up to max_retries before moving
+      them to a dead-letter queue (DLQ), and guarantee clean shutdown that finishes
+      in-flight work.
+    verification_cmd: "pytest -q"
+    files:
+      pytest.ini: |
+        [pytest]
+        pythonpath = .
+      src/__init__.py: ""
+      src/queue_store.py: |
+        from collections.abc import Callable
+        from dataclasses import dataclass, field
+        from typing import Any
+
+
+        @dataclass
+        class Job:
+            job_id: str
+            fn: Callable[[], Any]
+            priority: int = 10
+            max_retries: int = 1
+            attempts: int = 0
+            last_error: str | None = None
+            metadata: dict[str, Any] = field(default_factory=dict)
+
+
+        class PriorityJobStore:
+            def __init__(self) -> None:
+                self._items: list[Job] = []
+                self._dlq: list[Job] = []
+
+            def push(self, job: Job) -> None:
+                self._items.append(job)
+
+            def pop(self, timeout: float = 0.05) -> Job | None:
+                _ = timeout
+                return self._items.pop(0) if self._items else None
+
+            def send_to_dlq(self, job: Job) -> None:
+                self._dlq.append(job)
+
+            def dlq_items(self) -> list[Job]:
+                return list(self._dlq)
+      src/worker_pool.py: |
+        from src.queue_store import PriorityJobStore
+
+
+        class WorkerPool:
+            def __init__(self, store: PriorityJobStore, num_workers: int = 2) -> None:
+                self.store = store
+                self.num_workers = num_workers
+                self.results: dict[str, object] = {}
+
+            def start(self) -> None:
+                pass
+
+            def shutdown(self, wait: bool = True) -> None:
+                _ = wait
+      src/scheduler.py: |
+        from src.queue_store import Job, PriorityJobStore
+        from src.worker_pool import WorkerPool
+
+
+        class JobScheduler:
+            def __init__(self, num_workers: int = 2) -> None:
+                self.store = PriorityJobStore()
+                self.pool = WorkerPool(self.store, num_workers=num_workers)
+
+            def start(self) -> None:
+                self.pool.start()
+
+            def submit(self, job: Job) -> None:
+                self.store.push(job)
+
+            def stop(self) -> None:
+                self.pool.shutdown(wait=True)
+      tests/test_job_queue.py: |
+        import threading
+        import time
+        from src.queue_store import Job
+        from src.scheduler import JobScheduler
+
+
+        def test_priority_and_fifo_ordering() -> None:
+            order: list[str] = []
+            lock = threading.Lock()
+            sched = JobScheduler(num_workers=1)
+
+            def _rec(name: str) -> str:
+                with lock:
+                    order.append(name)
+                return name
+
+            # Enqueue before starting so priority order is deterministic
+            sched.submit(Job(job_id="low", fn=lambda: _rec("low"), priority=20))
+            sched.submit(Job(job_id="hi1", fn=lambda: _rec("hi1"), priority=1))
+            sched.submit(Job(job_id="hi2", fn=lambda: _rec("hi2"), priority=1))
+            sched.submit(Job(job_id="mid", fn=lambda: _rec("mid"), priority=5))
+
+            sched.start()
+            deadline = time.monotonic() + 2.0
+            while len(order) < 4 and time.monotonic() < deadline:
+                time.sleep(0.01)
+            sched.stop()
+
+            assert order == ["hi1", "hi2", "mid", "low"]
+
+
+        def test_retries_and_dlq_and_concurrent_execution() -> None:
+            sched = JobScheduler(num_workers=3)
+            sched.start()
+            flaky_calls = {"n": 0}
+            lock = threading.Lock()
+
+            def _flaky() -> str:
+                with lock:
+                    flaky_calls["n"] += 1
+                    if flaky_calls["n"] < 3:
+                        raise RuntimeError("transient")
+                return "recovered"
+
+            def _always_fail() -> None:
+                raise ValueError("permanent")
+
+            sched.submit(Job(job_id="flaky", fn=_flaky, priority=1, max_retries=2))
+            sched.submit(Job(job_id="bad", fn=_always_fail, priority=1, max_retries=1))
+
+            deadline = time.monotonic() + 2.0
+            while time.monotonic() < deadline:
+                if "flaky" in sched.pool.results and len(sched.store.dlq_items()) == 1:
+                    break
+                time.sleep(0.01)
+            sched.stop()
+
+            assert sched.pool.results.get("flaky") == "recovered"
+            dlq = sched.store.dlq_items()
+            assert len(dlq) == 1
+            assert dlq[0].job_id == "bad"
+            assert dlq[0].attempts == 2
+            assert "permanent" in (dlq[0].last_error or "")
+    reference_solution:
+      src/queue_store.py: |
+        import heapq
+        import threading
+        from collections.abc import Callable
+        from dataclasses import dataclass, field
+        from typing import Any
+
+
+        @dataclass
+        class Job:
+            job_id: str
+            fn: Callable[[], Any]
+            priority: int = 10
+            max_retries: int = 1
+            attempts: int = 0
+            last_error: str | None = None
+            metadata: dict[str, Any] = field(default_factory=dict)
+
+
+        class PriorityJobStore:
+            def __init__(self) -> None:
+                self._cond = threading.Condition()
+                self._heap: list[tuple[int, int, Job]] = []
+                self._seq = 0
+                self._dlq: list[Job] = []
+
+            def push(self, job: Job) -> None:
+                with self._cond:
+                    heapq.heappush(self._heap, (job.priority, self._seq, job))
+                    self._seq += 1
+                    self._cond.notify()
+
+            def pop(self, timeout: float = 0.05) -> Job | None:
+                with self._cond:
+                    if not self._heap:
+                        self._cond.wait(timeout=timeout)
+                    if not self._heap:
+                        return None
+                    _, _, job = heapq.heappop(self._heap)
+                    return job
+
+            def send_to_dlq(self, job: Job) -> None:
+                with self._cond:
+                    self._dlq.append(job)
+
+            def dlq_items(self) -> list[Job]:
+                with self._cond:
+                    return list(self._dlq)
+      src/worker_pool.py: |
+        import threading
+        from src.queue_store import PriorityJobStore
+
+
+        class WorkerPool:
+            def __init__(self, store: PriorityJobStore, num_workers: int = 2) -> None:
+                self.store = store
+                self.num_workers = num_workers
+                self.results: dict[str, object] = {}
+                self._results_lock = threading.Lock()
+                self._stop = threading.Event()
+                self._threads: list[threading.Thread] = []
+
+            def _run_loop(self) -> None:
+                while not self._stop.is_set():
+                    job = self.store.pop(timeout=0.02)
+                    if job is None:
+                        continue
+                    job.attempts += 1
+                    try:
+                        value = job.fn()
+                    except Exception as exc:  # noqa: BLE001
+                        job.last_error = str(exc)
+                        if job.attempts <= job.max_retries:
+                            self.store.push(job)
+                        else:
+                            self.store.send_to_dlq(job)
+                    else:
+                        with self._results_lock:
+                            self.results[job.job_id] = value
+
+            def start(self) -> None:
+                if self._threads:
+                    return
+                self._stop.clear()
+                for idx in range(self.num_workers):
+                    t = threading.Thread(target=self._run_loop, name=f"worker-{idx}", daemon=True)
+                    t.start()
+                    self._threads.append(t)
+
+            def shutdown(self, wait: bool = True) -> None:
+                self._stop.set()
+                if wait:
+                    for t in self._threads:
+                        t.join(timeout=5.0)
+                self._threads.clear()
+
+  - id: t3_security_rbac_auth
+    title: Architect HMAC token auth, RBAC policy, and tamper-evident audit log
+    expected_tier: 3
+    task: >
+      Architect a security and authorization subsystem across src/tokens.py,
+      src/policy.py, src/rbac.py, and src/audit.py: issue and verify HMAC-SHA256
+      expiring tokens using hmac.compare_digest, evaluate RBAC authorization with
+      transitive role inheritance and explicit deny-overrides-allow rules, and record
+      decisions in a SHA-256 hash-chained AuditLog supporting verify_integrity().
+    verification_cmd: "pytest -q"
+    files:
+      pytest.ini: |
+        [pytest]
+        pythonpath = .
+      src/__init__.py: ""
+      src/tokens.py: |
+        class TokenError(ValueError):
+            pass
+
+
+        class TokenService:
+            def __init__(self, secret: bytes) -> None:
+                self.secret = secret
+
+            def issue(self, subject: str, ttl_sec: int, now: int) -> str:
+                _ = ttl_sec, now
+                return subject
+
+            def verify(self, token: str, now: int) -> str:
+                _ = now
+                return token
+      src/policy.py: |
+        from dataclasses import dataclass, field
+
+
+        @dataclass(frozen=True)
+        class Role:
+            name: str
+            allow: frozenset[str] = field(default_factory=frozenset)
+            deny: frozenset[str] = field(default_factory=frozenset)
+            parents: tuple[str, ...] = ()
+      src/audit.py: |
+        from dataclasses import dataclass
+
+
+        @dataclass(frozen=True)
+        class AuditEntry:
+            seq: int
+            subject: str
+            permission: str
+            allowed: bool
+            prev_hash: str
+            entry_hash: str
+
+
+        class AuditLog:
+            def __init__(self) -> None:
+                self.entries: list[AuditEntry] = []
+
+            def append(self, subject: str, permission: str, allowed: bool) -> AuditEntry:
+                entry = AuditEntry(
+                    seq=len(self.entries),
+                    subject=subject,
+                    permission=permission,
+                    allowed=allowed,
+                    prev_hash="",
+                    entry_hash="",
+                )
+                self.entries.append(entry)
+                return entry
+
+            def verify_integrity(self) -> bool:
+                return True
+      src/rbac.py: |
+        from src.audit import AuditLog
+        from src.policy import Role
+        from src.tokens import TokenService
+
+
+        class AccessController:
+            def __init__(self, tokens: TokenService, audit: AuditLog) -> None:
+                self.tokens = tokens
+                self.audit = audit
+                self._roles: dict[str, Role] = {}
+                self._assignments: dict[str, set[str]] = {}
+
+            def define_role(self, role: Role) -> None:
+                self._roles[role.name] = role
+
+            def assign_role(self, subject: str, role_name: str) -> None:
+                self._assignments.setdefault(subject, set()).add(role_name)
+
+            def authorize(self, token: str, permission: str, now: int) -> bool:
+                _ = token, permission, now
+                return False
+      tests/test_rbac_auth.py: |
+        from dataclasses import replace
+        import pytest
+        from src.audit import AuditLog
+        from src.policy import Role
+        from src.rbac import AccessController
+        from src.tokens import TokenError, TokenService
+
+
+        def test_hmac_token_expiry_and_tamper_detection() -> None:
+            svc = TokenService(b"super-secret-key")
+            tok = svc.issue("alice", ttl_sec=60, now=1000)
+            assert svc.verify(tok, now=1059) == "alice"
+
+            with pytest.raises(TokenError):
+                svc.verify(tok, now=1061)
+            with pytest.raises(TokenError):
+                svc.verify(tok + "x", now=1010)
+
+
+        def test_transitive_rbac_deny_overrides_and_audit_chain() -> None:
+            tokens = TokenService(b"k")
+            audit = AuditLog()
+            ctrl = AccessController(tokens, audit)
+            ctrl.define_role(Role(name="viewer", allow=frozenset({"repo:read"})))
+            ctrl.define_role(
+                Role(
+                    name="editor",
+                    allow=frozenset({"repo:write"}),
+                    parents=("viewer",),
+                )
+            )
+            ctrl.define_role(
+                Role(
+                    name="restricted_editor",
+                    deny=frozenset({"repo:write"}),
+                    parents=("editor",),
+                )
+            )
+            ctrl.assign_role("bob", "restricted_editor")
+            tok = tokens.issue("bob", ttl_sec=100, now=0)
+
+            assert ctrl.authorize(tok, "repo:read", now=10) is True
+            assert ctrl.authorize(tok, "repo:write", now=10) is False
+            assert len(audit.entries) == 2
+            assert audit.verify_integrity() is True
+
+            # Tampering with an audit entry breaks hash-chain verification
+            audit.entries[0] = replace(audit.entries[0], allowed=False)
+            assert audit.verify_integrity() is False
+    reference_solution:
+      src/tokens.py: |
+        import base64
+        import hashlib
+        import hmac
+
+
+        class TokenError(ValueError):
+            pass
+
+
+        class TokenService:
+            def __init__(self, secret: bytes) -> None:
+                self.secret = secret
+
+            def _sign(self, payload_b64: str) -> str:
+                return hmac.new(
+                    self.secret, payload_b64.encode("ascii"), hashlib.sha256
+                ).hexdigest()
+
+            def issue(self, subject: str, ttl_sec: int, now: int) -> str:
+                exp = now + ttl_sec
+                raw = f"{subject}|{exp}".encode("utf-8")
+                payload_b64 = base64.urlsafe_b64encode(raw).decode("ascii")
+                return f"{payload_b64}.{self._sign(payload_b64)}"
+
+            def verify(self, token: str, now: int) -> str:
+                if "." not in token:
+                    raise TokenError("Malformed token")
+                payload_b64, sig = token.rsplit(".", 1)
+                expected_sig = self._sign(payload_b64)
+                if not hmac.compare_digest(sig, expected_sig):
+                    raise TokenError("Invalid token signature")
+                try:
+                    decoded = base64.urlsafe_b64decode(payload_b64.encode("ascii")).decode("utf-8")
+                    subject, exp_str = decoded.rsplit("|", 1)
+                    exp = int(exp_str)
+                except (ValueError, UnicodeDecodeError) as exc:
+                    raise TokenError("Invalid token payload") from exc
+                if now > exp:
+                    raise TokenError("Token expired")
+                return subject
+      src/audit.py: |
+        import hashlib
+        from dataclasses import dataclass
+
+
+        @dataclass(frozen=True)
+        class AuditEntry:
+            seq: int
+            subject: str
+            permission: str
+            allowed: bool
+            prev_hash: str
+            entry_hash: str
+
+
+        def _hash_entry(
+            seq: int, subject: str, permission: str, allowed: bool, prev_hash: str
+        ) -> str:
+            payload = f"{seq}|{subject}|{permission}|{int(allowed)}|{prev_hash}".encode("utf-8")
+            return hashlib.sha256(payload).hexdigest()
+
+
+        class AuditLog:
+            def __init__(self) -> None:
+                self.entries: list[AuditEntry] = []
+
+            def append(self, subject: str, permission: str, allowed: bool) -> AuditEntry:
+                seq = len(self.entries)
+                prev_hash = self.entries[-1].entry_hash if self.entries else "GENESIS"
+                entry_hash = _hash_entry(seq, subject, permission, allowed, prev_hash)
+                entry = AuditEntry(
+                    seq=seq,
+                    subject=subject,
+                    permission=permission,
+                    allowed=allowed,
+                    prev_hash=prev_hash,
+                    entry_hash=entry_hash,
+                )
+                self.entries.append(entry)
+                return entry
+
+            def verify_integrity(self) -> bool:
+                expected_prev = "GENESIS"
+                for idx, entry in enumerate(self.entries):
+                    if entry.seq != idx or entry.prev_hash != expected_prev:
+                        return False
+                    recomputed = _hash_entry(
+                        entry.seq,
+                        entry.subject,
+                        entry.permission,
+                        entry.allowed,
+                        entry.prev_hash,
+                    )
+                    if entry.entry_hash != recomputed:
+                        return False
+                    expected_prev = entry.entry_hash
+                return True
+      src/rbac.py: |
+        from collections import deque
+        from src.audit import AuditLog
+        from src.policy import Role
+        from src.tokens import TokenError, TokenService
+
+
+        class AccessController:
+            def __init__(self, tokens: TokenService, audit: AuditLog) -> None:
+                self.tokens = tokens
+                self.audit = audit
+                self._roles: dict[str, Role] = {}
+                self._assignments: dict[str, set[str]] = {}
+
+            def define_role(self, role: Role) -> None:
+                self._roles[role.name] = role
+
+            def assign_role(self, subject: str, role_name: str) -> None:
+                self._assignments.setdefault(subject, set()).add(role_name)
+
+            def authorize(self, token: str, permission: str, now: int) -> bool:
+                try:
+                    subject = self.tokens.verify(token, now=now)
+                except TokenError:
+                    self.audit.append("<invalid>", permission, False)
+                    return False
+
+                visited: set[str] = set()
+                queue: deque[str] = deque(self._assignments.get(subject, set()))
+                has_allow = False
+                has_deny = False
+
+                while queue:
+                    role_name = queue.popleft()
+                    if role_name in visited:
+                        continue
+                    visited.add(role_name)
+                    role = self._roles.get(role_name)
+                    if role is None:
+                        continue
+                    if permission in role.deny:
+                        has_deny = True
+                    if permission in role.allow:
+                        has_allow = True
+                    for parent in role.parents:
+                        if parent not in visited:
+                            queue.append(parent)
+
+                allowed = has_allow and not has_deny
+                self.audit.append(subject, permission, allowed)
+                return allowed
+
+  - id: t3_schema_migration_engine
+    title: Architect versioned SQLite schema migration engine with rollback
+    expected_tier: 3
+    task: >
+      Architect a database schema migration subsystem backed by sqlite3 across
+      src/schema_store.py, src/planner.py, src/migrator.py, and src/rollback.py:
+      track applied migrations and SHA-256 checksums in schema_migrations, resolve
+      dependency DAG order while rejecting cycles or checksum drift, apply pending
+      migrations atomically, and roll back applied steps in reverse order if a
+      later migration fails.
+    verification_cmd: "pytest -q"
+    files:
+      pytest.ini: |
+        [pytest]
+        pythonpath = .
+      src/__init__.py: ""
+      src/schema_store.py: |
+        import sqlite3
+        from dataclasses import dataclass
+
+
+        @dataclass(frozen=True)
+        class Migration:
+            version: str
+            up_sql: str
+            down_sql: str
+            depends_on: tuple[str, ...] = ()
+
+
+        def ensure_migrations_table(conn: sqlite3.Connection) -> None:
+            _ = conn
+      src/planner.py: |
+        from src.schema_store import Migration
+
+
+        class MigrationPlanError(ValueError):
+            pass
+
+
+        def order_migrations(migrations: list[Migration]) -> list[Migration]:
+            return list(migrations)
+      src/rollback.py: |
+        import sqlite3
+        from src.schema_store import Migration
+
+
+        def rollback_migrations(conn: sqlite3.Connection, applied: list[Migration]) -> None:
+            _ = conn, applied
+      src/migrator.py: |
+        import sqlite3
+        from src.schema_store import Migration
+
+
+        class MigrationError(RuntimeError):
+            pass
+
+
+        class MigrationRunner:
+            def __init__(self, conn: sqlite3.Connection) -> None:
+                self.conn = conn
+
+            def apply_all(self, migrations: list[Migration]) -> list[str]:
+                _ = migrations
+                return []
+      tests/test_migration_engine.py: |
+        import sqlite3
+        import pytest
+        from src.migrator import MigrationError, MigrationRunner
+        from src.planner import MigrationPlanError, order_migrations
+        from src.schema_store import Migration
+
+
+        def test_dependency_order_and_cycle_detection() -> None:
+            m2 = Migration(
+                version="002_posts",
+                up_sql="CREATE TABLE posts (id INTEGER PRIMARY KEY, user_id INTEGER);",
+                down_sql="DROP TABLE posts;",
+                depends_on=("001_users",),
+            )
+            m1 = Migration(
+                version="001_users",
+                up_sql="CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT);",
+                down_sql="DROP TABLE users;",
+            )
+            ordered = order_migrations([m2, m1])
+            assert [m.version for m in ordered] == ["001_users", "002_posts"]
+
+            c1 = Migration("a", "SELECT 1;", "SELECT 1;", depends_on=("b",))
+            c2 = Migration("b", "SELECT 1;", "SELECT 1;", depends_on=("a",))
+            with pytest.raises(MigrationPlanError):
+                order_migrations([c1, c2])
+
+
+        def test_apply_checksum_drift_and_failure_rollback() -> None:
+            conn = sqlite3.connect(":memory:")
+            runner = MigrationRunner(conn)
+            m1 = Migration(
+                version="001_users",
+                up_sql="CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT);",
+                down_sql="DROP TABLE users;",
+            )
+            m2_bad = Migration(
+                version="002_broken",
+                up_sql="CREATE TABLE bad_syntax_here (;",
+                down_sql="DROP TABLE IF EXISTS bad_syntax_here;",
+                depends_on=("001_users",),
+            )
+
+            with pytest.raises(MigrationError):
+                runner.apply_all([m1, m2_bad])
+
+            tables = {
+                r[0]
+                for r in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table';"
+                ).fetchall()
+            }
+            assert "users" not in tables
+
+            # Now apply valid m1 and verify checksum drift detection
+            assert runner.apply_all([m1]) == ["001_users"]
+            assert runner.apply_all([m1]) == []
+            m1_drifted = Migration(
+                version="001_users",
+                up_sql="CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT);",
+                down_sql="DROP TABLE users;",
+            )
+            with pytest.raises(MigrationError):
+                runner.apply_all([m1_drifted])
+    reference_solution:
+      src/schema_store.py: |
+        import hashlib
+        import sqlite3
+        from dataclasses import dataclass
+
+
+        @dataclass(frozen=True)
+        class Migration:
+            version: str
+            up_sql: str
+            down_sql: str
+            depends_on: tuple[str, ...] = ()
+
+
+        def migration_checksum(migration: Migration) -> str:
+            payload = f"{migration.version}\n{migration.up_sql}\n{migration.down_sql}".encode("utf-8")
+            return hashlib.sha256(payload).hexdigest()
+
+
+        def ensure_migrations_table(conn: sqlite3.Connection) -> None:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS schema_migrations (
+                    version TEXT PRIMARY KEY,
+                    checksum TEXT NOT NULL
+                );
+                """
+            )
+            conn.commit()
+      src/planner.py: |
+        from collections import deque
+        from src.schema_store import Migration
+
+
+        class MigrationPlanError(ValueError):
+            pass
+
+
+        def order_migrations(migrations: list[Migration]) -> list[Migration]:
+            by_version: dict[str, Migration] = {}
+            for m in migrations:
+                if m.version in by_version:
+                    raise MigrationPlanError(f"Duplicate migration version: {m.version}")
+                by_version[m.version] = m
+
+            indegree: dict[str, int] = {m.version: 0 for m in migrations}
+            dependents: dict[str, list[str]] = {m.version: [] for m in migrations}
+            for m in migrations:
+                for dep in m.depends_on:
+                    if dep not in by_version:
+                        raise MigrationPlanError(f"Unknown migration dependency: {dep}")
+                    indegree[m.version] += 1
+                    dependents[dep].append(m.version)
+
+            queue: deque[str] = deque(v for v, deg in indegree.items() if deg == 0)
+            ordered: list[Migration] = []
+            while queue:
+                ver = queue.popleft()
+                ordered.append(by_version[ver])
+                for nxt in dependents[ver]:
+                    indegree[nxt] -= 1
+                    if indegree[nxt] == 0:
+                        queue.append(nxt)
+
+            if len(ordered) != len(migrations):
+                raise MigrationPlanError("Migration dependency cycle detected")
+            return ordered
+      src/rollback.py: |
+        import sqlite3
+        from src.schema_store import Migration
+
+
+        def rollback_migrations(conn: sqlite3.Connection, applied: list[Migration]) -> None:
+            for migration in reversed(applied):
+                conn.execute(migration.down_sql)
+                conn.execute(
+                    "DELETE FROM schema_migrations WHERE version = ?",
+                    (migration.version,),
+                )
+            conn.commit()
+      src/migrator.py: |
+        import sqlite3
+        from src.planner import MigrationPlanError, order_migrations
+        from src.rollback import rollback_migrations
+        from src.schema_store import Migration, ensure_migrations_table, migration_checksum
+
+
+        class MigrationError(RuntimeError):
+            pass
+
+
+        class MigrationRunner:
+            def __init__(self, conn: sqlite3.Connection) -> None:
+                self.conn = conn
+
+            def apply_all(self, migrations: list[Migration]) -> list[str]:
+                ensure_migrations_table(self.conn)
+                try:
+                    ordered = order_migrations(migrations)
+                except MigrationPlanError as exc:
+                    raise MigrationError(str(exc)) from exc
+
+                existing = {
+                    row[0]: row[1]
+                    for row in self.conn.execute(
+                        "SELECT version, checksum FROM schema_migrations"
+                    ).fetchall()
+                }
+                applied_now: list[Migration] = []
+                try:
+                    for m in ordered:
+                        checksum = migration_checksum(m)
+                        if m.version in existing:
+                            if existing[m.version] != checksum:
+                                raise MigrationError(
+                                    f"Checksum drift detected for migration {m.version}"
+                                )
+                            continue
+                        self.conn.execute(m.up_sql)
+                        self.conn.execute(
+                            "INSERT INTO schema_migrations (version, checksum) VALUES (?, ?)",
+                            (m.version, checksum),
+                        )
+                        self.conn.commit()
+                        applied_now.append(m)
+                except sqlite3.Error as exc:
+                    rollback_migrations(self.conn, applied_now)
+                    raise MigrationError(f"Migration failed: {exc}") from exc
+                except MigrationError:
+                    rollback_migrations(self.conn, applied_now)
+                    raise
+
+                return [m.version for m in applied_now]
+
+  - id: t3_async_event_bus
+    title: Architect async wildcard event bus with backpressure and isolation
+    expected_tier: 3
+    task: >
+      Architect a new subsystem for an async event bus across src/topics.py,
+      src/subscriber.py, src/bus.py, and src/metrics.py: support MQTT-style single
+      (+) and multi-level (#) wildcard topic matching, bounded per-subscriber
+      asyncio.Queue delivery with drop_oldest vs block backpressure policies,
+      subscriber exception isolation, and accurate published/delivered/dropped/failed
+      metrics.
+    verification_cmd: "pytest -q"
+    files:
+      pytest.ini: |
+        [pytest]
+        pythonpath = .
+      src/__init__.py: ""
+      src/topics.py: |
+        def topic_matches(pattern: str, topic: str) -> bool:
+            return pattern == topic
+      src/metrics.py: |
+        from dataclasses import dataclass
+
+
+        @dataclass
+        class BusMetrics:
+            published: int = 0
+            delivered: int = 0
+            dropped: int = 0
+            handler_errors: int = 0
+      src/subscriber.py: |
+        import asyncio
+        from collections.abc import Awaitable, Callable
+        from dataclasses import dataclass, field
+        from typing import Any, Literal
+
+
+        @dataclass
+        class Subscription:
+            pattern: str
+            handler: Callable[[str, Any], Awaitable[None]]
+            max_queue: int = 16
+            backpressure: Literal["drop_oldest", "block"] = "drop_oldest"
+            queue: asyncio.Queue[tuple[str, Any]] = field(init=False)
+
+            def __post_init__(self) -> None:
+                self.queue = asyncio.Queue(maxsize=self.max_queue)
+      src/bus.py: |
+        from collections.abc import Awaitable, Callable
+        from typing import Any, Literal
+        from src.metrics import BusMetrics
+        from src.subscriber import Subscription
+
+
+        class AsyncEventBus:
+            def __init__(self) -> None:
+                self.metrics = BusMetrics()
+                self._subs: list[Subscription] = []
+
+            def subscribe(
+                self,
+                pattern: str,
+                handler: Callable[[str, Any], Awaitable[None]],
+                *,
+                max_queue: int = 16,
+                backpressure: Literal["drop_oldest", "block"] = "drop_oldest",
+            ) -> Subscription:
+                sub = Subscription(
+                    pattern=pattern,
+                    handler=handler,
+                    max_queue=max_queue,
+                    backpressure=backpressure,
+                )
+                self._subs.append(sub)
+                return sub
+
+            async def publish(self, topic: str, payload: Any) -> int:
+                _ = topic, payload
+                return 0
+
+            async def drain(self) -> None:
+                pass
+      tests/test_event_bus.py: |
+        import asyncio
+        from src.bus import AsyncEventBus
+        from src.topics import topic_matches
+
+
+        def test_wildcard_topic_matching() -> None:
+            assert topic_matches("orders/+/created", "orders/42/created") is True
+            assert topic_matches("orders/+/created", "orders/42/paid") is False
+            assert topic_matches("orders/#", "orders/42/items/1") is True
+            assert topic_matches("orders/#", "billing/42") is False
+
+
+        def test_backpressure_drop_oldest_and_error_isolation() -> None:
+            async def _scenario() -> None:
+                bus = AsyncEventBus()
+                received: list[tuple[str, int]] = []
+                gate = asyncio.Event()
+
+                async def _slow_ok(topic: str, payload: int) -> None:
+                    await gate.wait()
+                    received.append((topic, payload))
+
+                async def _failing(topic: str, payload: int) -> None:
+                    _ = topic, payload
+                    raise RuntimeError("boom")
+
+                bus.subscribe("jobs/+", _slow_ok, max_queue=2, backpressure="drop_oldest")
+                bus.subscribe("jobs/#", _failing, max_queue=4, backpressure="drop_oldest")
+
+                # Yield once so worker tasks block on item 0 inside _slow_ok
+                await bus.publish("jobs/1", 0)
+                await asyncio.sleep(0.01)
+                await bus.publish("jobs/1", 1)
+                await bus.publish("jobs/1", 2)
+                await bus.publish("jobs/1", 3)
+
+                gate.set()
+                await bus.drain()
+
+                assert received == [("jobs/1", 0), ("jobs/1", 2), ("jobs/1", 3)]
+                assert bus.metrics.published == 4
+                assert bus.metrics.dropped == 1
+                assert bus.metrics.handler_errors == 4
+                assert bus.metrics.delivered == 3
+
+            asyncio.run(_scenario())
+    reference_solution:
+      src/topics.py: |
+        def topic_matches(pattern: str, topic: str) -> bool:
+            p_parts = pattern.split("/")
+            t_parts = topic.split("/")
+            for idx, pat in enumerate(p_parts):
+                if pat == "#":
+                    return idx == len(p_parts) - 1
+                if idx >= len(t_parts):
+                    return False
+                if pat != "+" and pat != t_parts[idx]:
+                    return False
+            return len(p_parts) == len(t_parts)
+      src/bus.py: |
+        import asyncio
+        from collections.abc import Awaitable, Callable
+        from typing import Any, Literal
+        from src.metrics import BusMetrics
+        from src.subscriber import Subscription
+        from src.topics import topic_matches
+
+
+        class AsyncEventBus:
+            def __init__(self) -> None:
+                self.metrics = BusMetrics()
+                self._subs: list[Subscription] = []
+                self._tasks: dict[int, asyncio.Task[None]] = {}
+
+            def subscribe(
+                self,
+                pattern: str,
+                handler: Callable[[str, Any], Awaitable[None]],
+                *,
+                max_queue: int = 16,
+                backpressure: Literal["drop_oldest", "block"] = "drop_oldest",
+            ) -> Subscription:
+                sub = Subscription(
+                    pattern=pattern,
+                    handler=handler,
+                    max_queue=max_queue,
+                    backpressure=backpressure,
+                )
+                self._subs.append(sub)
+                return sub
+
+            def _ensure_worker(self, sub: Subscription) -> None:
+                key = id(sub)
+                task = self._tasks.get(key)
+                if task is not None and not task.done():
+                    return
+
+                async def _worker() -> None:
+                    while True:
+                        topic, payload = await sub.queue.get()
+                        try:
+                            await sub.handler(topic, payload)
+                            self.metrics.delivered += 1
+                        except Exception:  # noqa: BLE001
+                            self.metrics.handler_errors += 1
+                        finally:
+                            sub.queue.task_done()
+
+                self._tasks[key] = asyncio.create_task(_worker())
+
+            async def publish(self, topic: str, payload: Any) -> int:
+                self.metrics.published += 1
+                delivered_count = 0
+                for sub in self._subs:
+                    if not topic_matches(sub.pattern, topic):
+                        continue
+                    self._ensure_worker(sub)
+                    if sub.backpressure == "drop_oldest" and sub.queue.full():
+                        sub.queue.get_nowait()
+                        sub.queue.task_done()
+                        self.metrics.dropped += 1
+                        sub.queue.put_nowait((topic, payload))
+                    else:
+                        await sub.queue.put((topic, payload))
+                    delivered_count += 1
+                return delivered_count
+
+            async def drain(self) -> None:
+                for sub in self._subs:
+                    await sub.queue.join()
+                for task in list(self._tasks.values()):
+                    task.cancel()
+                if self._tasks:
+                    await asyncio.gather(*self._tasks.values(), return_exceptions=True)
+                self._tasks.clear()
+
+  - id: t3_distributed_kv_store
+    title: Redesign distributed KV store with vector clocks and quorum reconciliation
+    expected_tier: 3
+    task: >
+      Redesign the distributed key-value store architecture across
+      src/vector_clock.py, src/node.py, src/cluster.py, and src/reconciler.py:
+      implement vector-clock increment, merge, and causal comparison
+      (before/after/equal/concurrent), quorum W/R reads and writes across cluster
+      nodes tolerating partitioned/offline nodes, deterministic LWW tie-breaking
+      reconciliation for concurrent siblings, and read-repair/anti-entropy sync.
+    verification_cmd: "pytest -q"
+    files:
+      pytest.ini: |
+        [pytest]
+        pythonpath = .
+      src/__init__.py: ""
+      src/vector_clock.py: |
+        from typing import Literal
+
+
+        class VectorClock:
+            def __init__(self, counts: dict[str, int] | None = None) -> None:
+                self.counts: dict[str, int] = dict(counts or {})
+
+            def increment(self, node_id: str) -> "VectorClock":
+                _ = node_id
+                return VectorClock(self.counts)
+
+            def merge(self, other: "VectorClock") -> "VectorClock":
+                _ = other
+                return VectorClock(self.counts)
+
+            def compare(
+                self, other: "VectorClock"
+            ) -> Literal["before", "after", "equal", "concurrent"]:
+                _ = other
+                return "equal"
+      src/node.py: |
+        from dataclasses import dataclass
+        from src.vector_clock import VectorClock
+
+
+        @dataclass(frozen=True)
+        class VersionedValue:
+            value: str
+            clock: VectorClock
+            timestamp: float
+            writer_id: str
+
+
+        class StorageNode:
+            def __init__(self, node_id: str) -> None:
+                self.node_id = node_id
+                self.online = True
+                self._data: dict[str, VersionedValue] = {}
+
+            def get(self, key: str) -> VersionedValue | None:
+                return self._data.get(key)
+
+            def put(self, key: str, vv: VersionedValue) -> None:
+                self._data[key] = vv
+      src/reconciler.py: |
+        from src.node import VersionedValue
+
+
+        def reconcile_versions(versions: list[VersionedValue]) -> VersionedValue | None:
+            return versions[0] if versions else None
+      src/cluster.py: |
+        from src.node import StorageNode
+
+
+        class QuorumError(RuntimeError):
+            pass
+
+
+        class DistributedKVCluster:
+            def __init__(
+                self,
+                node_ids: list[str],
+                write_quorum: int,
+                read_quorum: int,
+            ) -> None:
+                self.nodes = {nid: StorageNode(nid) for nid in node_ids}
+                self.write_quorum = write_quorum
+                self.read_quorum = read_quorum
+
+            def set_online(self, node_id: str, online: bool) -> None:
+                self.nodes[node_id].online = online
+
+            def put(self, key: str, value: str, timestamp: float = 0.0) -> None:
+                _ = key, value, timestamp
+
+            def get(self, key: str) -> str | None:
+                _ = key
+                return None
+      tests/test_distributed_kv.py: |
+        import pytest
+        from src.cluster import DistributedKVCluster, QuorumError
+        from src.node import VersionedValue
+        from src.reconciler import reconcile_versions
+        from src.vector_clock import VectorClock
+
+
+        def test_vector_clock_causality_and_concurrent_reconciliation() -> None:
+            a = VectorClock({"n1": 1})
+            b = a.increment("n2")
+            c = a.increment("n3")
+            assert a.compare(b) == "before"
+            assert b.compare(a) == "after"
+            assert b.compare(c) == "concurrent"
+            assert b.merge(c).counts == {"n1": 1, "n2": 1, "n3": 1}
+
+            v1 = VersionedValue("old_ts", b, timestamp=10.0, writer_id="n2")
+            v2 = VersionedValue("new_ts", c, timestamp=20.0, writer_id="n3")
+            chosen = reconcile_versions([v1, v2])
+            assert chosen is not None and chosen.value == "new_ts"
+
+
+        def test_quorum_writes_partition_and_read_repair() -> None:
+            cluster = DistributedKVCluster(["n1", "n2", "n3"], write_quorum=2, read_quorum=2)
+            cluster.put("cfg", "v1", timestamp=1.0)
+            assert cluster.get("cfg") == "v1"
+
+            # Partition n3 during write; quorum W=2 still succeeds
+            cluster.set_online("n3", False)
+            cluster.put("cfg", "v2", timestamp=2.0)
+
+            # Bring n3 back, partition n2; read R=2 reconciles and repairs stale n3
+            cluster.set_online("n3", True)
+            cluster.set_online("n2", False)
+            assert cluster.get("cfg") == "v2"
+            n3_val = cluster.nodes["n3"].get("cfg")
+            assert n3_val is not None and n3_val.value == "v2"
+
+            # Losing two nodes drops below quorum=2
+            cluster.set_online("n1", False)
+            with pytest.raises(QuorumError):
+                cluster.put("cfg", "v3", timestamp=3.0)
+            with pytest.raises(QuorumError):
+                cluster.get("cfg")
+    reference_solution:
+      src/vector_clock.py: |
+        from typing import Literal
+
+
+        class VectorClock:
+            def __init__(self, counts: dict[str, int] | None = None) -> None:
+                self.counts: dict[str, int] = dict(counts or {})
+
+            def increment(self, node_id: str) -> "VectorClock":
+                updated = dict(self.counts)
+                updated[node_id] = updated.get(node_id, 0) + 1
+                return VectorClock(updated)
+
+            def merge(self, other: "VectorClock") -> "VectorClock":
+                keys = set(self.counts) | set(other.counts)
+                merged = {
+                    k: max(self.counts.get(k, 0), other.counts.get(k, 0))
+                    for k in keys
+                }
+                return VectorClock(merged)
+
+            def compare(
+                self, other: "VectorClock"
+            ) -> Literal["before", "after", "equal", "concurrent"]:
+                keys = set(self.counts) | set(other.counts)
+                less_or_eq = all(self.counts.get(k, 0) <= other.counts.get(k, 0) for k in keys)
+                greater_or_eq = all(self.counts.get(k, 0) >= other.counts.get(k, 0) for k in keys)
+                if less_or_eq and greater_or_eq:
+                    return "equal"
+                if less_or_eq:
+                    return "before"
+                if greater_or_eq:
+                    return "after"
+                return "concurrent"
+      src/reconciler.py: |
+        from src.node import VersionedValue
+
+
+        def reconcile_versions(versions: list[VersionedValue]) -> VersionedValue | None:
+            if not versions:
+                return None
+            non_dominated: list[VersionedValue] = []
+            for candidate in versions:
+                dominated = any(
+                    candidate.clock.compare(other.clock) == "before"
+                    for other in versions
+                    if other is not candidate
+                )
+                if not dominated:
+                    non_dominated.append(candidate)
+            pool = non_dominated or versions
+            return max(pool, key=lambda v: (v.timestamp, v.writer_id, v.value))
+      src/cluster.py: |
+        from src.node import StorageNode, VersionedValue
+        from src.reconciler import reconcile_versions
+        from src.vector_clock import VectorClock
+
+
+        class QuorumError(RuntimeError):
+            pass
+
+
+        class DistributedKVCluster:
+            def __init__(
+                self,
+                node_ids: list[str],
+                write_quorum: int,
+                read_quorum: int,
+            ) -> None:
+                self.nodes = {nid: StorageNode(nid) for nid in node_ids}
+                self.write_quorum = write_quorum
+                self.read_quorum = read_quorum
+
+            def set_online(self, node_id: str, online: bool) -> None:
+                self.nodes[node_id].online = online
+
+            def _online_nodes(self) -> list[StorageNode]:
+                return [n for n in self.nodes.values() if n.online]
+
+            def put(self, key: str, value: str, timestamp: float = 0.0) -> None:
+                online = self._online_nodes()
+                if len(online) < self.write_quorum:
+                    raise QuorumError(
+                        f"Need {self.write_quorum} online nodes for write, only {len(online)} available"
+                    )
+                merged_clock = VectorClock()
+                for node in online:
+                    existing = node.get(key)
+                    if existing is not None:
+                        merged_clock = merged_clock.merge(existing.clock)
+                coordinator = online[0]
+                next_clock = merged_clock.increment(coordinator.node_id)
+                vv = VersionedValue(
+                    value=value,
+                    clock=next_clock,
+                    timestamp=timestamp,
+                    writer_id=coordinator.node_id,
+                )
+                for node in online:
+                    node.put(key, vv)
+
+            def get(self, key: str) -> str | None:
+                online = self._online_nodes()
+                if len(online) < self.read_quorum:
+                    raise QuorumError(
+                        f"Need {self.read_quorum} online nodes for read, only {len(online)} available"
+                    )
+                found: list[VersionedValue] = []
+                for node in online:
+                    vv = node.get(key)
+                    if vv is not None:
+                        found.append(vv)
+                winner = reconcile_versions(found)
+                if winner is None:
+                    return None
+                for node in online:
+                    if node.get(key) != winner:
+                        node.put(key, winner)
+                return winner.value

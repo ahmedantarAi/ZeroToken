@@ -1,0 +1,116 @@
+# ZeroToken Example Configuration
+# Copy to `zerotoken.yaml` in your project root (or pass `--config <path>`).
+# Precedence: ZEROTOKEN_* environment variables > zerotoken.yaml > built-in defaults.
+# Note: Zero API keys (OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY) are required.
+
+ollama:
+  base_url: "http://localhost:11434"
+  request_timeout_sec: 30.0
+  chat_timeout_sec: 300.0
+  default_num_ctx: 8192
+  max_num_ctx: 32768
+  output_headroom_tokens: 2048
+
+capability_profiles:
+  - pattern: "qwen*"
+    capabilities: ["coding"]
+  - pattern: "deepseek-r1*"
+    capabilities: ["reasoning"]
+  - pattern: "devstral*"
+    capabilities: ["coding"]
+  - pattern: "gemma*"
+    capabilities: ["docs", "general"]
+  - pattern: "phi*"
+    capabilities: ["tests", "general"]
+
+# Verified read-only headless templates for Gemini CLI (0.55.1) and Codex CLI (0.149.0).
+# Claude Code CLI template below is UNVERIFIED and disabled by default.
+supervisor_clis:
+  - name: "gemini"
+    adapter: "gemini"
+    # Optional per-project model override (passed via `-m <model>`, never edits ~/.gemini):
+    # model: "gemini-2.5-pro"
+    command:
+      - "gemini"
+      - "-p"
+      - "Follow the instructions from stdin and return ONLY valid JSON matching the schema."
+      - "-o"
+      - "json"
+      - "--approval-mode"
+      - "plan"
+    version_args: ["--version"]
+    probe_timeout_sec: 10
+    timeout_sec: 180
+    enabled: true
+  - name: "codex"
+    adapter: "codex"
+    # Optional per-project model override (passed via `-m <model>`, never edits ~/.codex/config.toml):
+    # model: "gpt-5.4"
+    command:
+      - "codex"
+      - "exec"
+      - "-"
+      - "-s"
+      - "read-only"
+      - "--ephemeral"
+      - "--skip-git-repo-check"
+      - "--color"
+      - "never"
+      - "--output-schema"
+      - "{schema_file}"
+      - "-o"
+      - "{output_file}"
+    version_args: ["--version"]
+    probe_timeout_sec: 10
+    timeout_sec: 180
+    enabled: true
+  - name: "claude"
+    adapter: "generic"
+    # UNVERIFIED: enable only after checking `claude --help` on your machine.
+    command:
+      - "claude"
+      - "-p"
+      - "Follow the instructions from stdin and return ONLY valid JSON matching the schema."
+      - "--output-format"
+      - "json"
+    version_args: ["--version"]
+    probe_timeout_sec: 10
+    timeout_sec: 180
+    enabled: false
+
+context:
+  max_skeleton_tokens: 3500
+  max_slice_tokens: 6000
+
+# Hard caps enforced by ZeroTokenConfig (Section 9 Guardrails):
+# max_debate_rounds <= 2, max_local_retries <= 3, max_review_rounds <= 2
+limits:
+  max_debate_rounds: 1
+  max_local_retries: 3
+  max_review_rounds: 2
+
+telemetry:
+  state_dir: ".zerotoken"
+  db_filename: "telemetry.db"
+  export_trajectories: true
+  trajectories_dirname: "trajectories"
+  redact_outbound_payloads: true
+
+verifier:
+  command_timeout_sec: 60.0
+  max_output_tail_lines: 60
+  enable_ruff: true
+  ruff_blocking_rules: "E9,F63,F7,F82"
+  enable_mypy: false
+
+review:
+  tier3_enabled: true
+  tier2_enabled: false
+  max_diff_lines: 400
+  evidence_context_lines: 8
+  max_blocking_issues: 5
+
+escalation:
+  enabled: true
+  max_diff_lines: 120
+  max_per_run: 2

@@ -1,0 +1,22 @@
+# Virtual environments
+.venv/
+venv/
+
+# ZeroToken local state
+.zerotoken/
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# Tool caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/

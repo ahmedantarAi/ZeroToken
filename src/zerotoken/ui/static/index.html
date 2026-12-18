@@ -1,0 +1,3785 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ZeroToken — Local Hybrid Orchestrator</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg-canvas: #F3F4F6;
+      --bg-chrome: #ECEEF2;
+      --bg-surface: #FFFFFF;
+      --bg-input: #FAFAFB;
+      --bg-subtle: #F1F3F5;
+      --bg-table-head: #F8F9FB;
+      --bg-hover: #EAECEF;
+      --bg-active: #E8F0FE;
+      --border: #E2E5EC;
+      --border-strong: #CBD2DF;
+      --ink: #111827;
+      --ink-secondary: #4B5563;
+      --ink-muted: #6B7280;
+      --btn-primary-bg: #2563EB;
+      --btn-primary-ink: #FFFFFF;
+      --btn-primary-hover: #1D4ED8;
+      --green: #15803D;
+      --green-bg: #ECFDF5;
+      --green-border: #A7F3D0;
+      --amber: #B45309;
+      --amber-bg: #FFFBEB;
+      --amber-border: #FDE68A;
+      --red: #B91C1C;
+      --red-bg: #FEF2F2;
+      --red-border: #FECACA;
+      --blue: #2563EB;
+      --blue-bg: #EFF6FF;
+      --blue-border: #BFDBFE;
+      --diff-add-bg: #ECFDF5;
+      --diff-add-gutter: #D1FAE5;
+      --diff-del-bg: #FEF2F2;
+      --diff-del-gutter: #FEE2E2;
+      --diff-hunk-bg: #F3F4F6;
+      --shadow-modal: 0 12px 32px rgba(15, 23, 42, 0.14);
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --radius-card: 16px;
+      --radius-control: 10px;
+      --radius-pill: 9999px;
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg-canvas: #0E1117;
+      --bg-chrome: #141922;
+      --bg-surface: #1B212C;
+      --bg-input: #11161F;
+      --bg-subtle: #232A38;
+      --bg-table-head: #1F2633;
+      --bg-hover: #283141;
+      --bg-active: #1E3252;
+      --border: #2A3241;
+      --border-strong: #3B4659;
+      --ink: #F1F5F9;
+      --ink-secondary: #94A3B8;
+      --ink-muted: #64748B;
+      --btn-primary-bg: #2563EB;
+      --btn-primary-ink: #FFFFFF;
+      --btn-primary-hover: #3B82F6;
+      --green: #4ADE80;
+      --green-bg: #11291D;
+      --green-border: #1E4D34;
+      --amber: #FBBF24;
+      --amber-bg: #2B200E;
+      --amber-border: #523B15;
+      --red: #F87171;
+      --red-bg: #2D1519;
+      --red-border: #56232B;
+      --blue: #60A5FA;
+      --blue-bg: #16243E;
+      --blue-border: #254273;
+      --diff-add-bg: #11261B;
+      --diff-add-gutter: #173827;
+      --diff-del-bg: #2B1518;
+      --diff-del-gutter: #401D22;
+      --diff-hunk-bg: #222936;
+      --shadow-modal: 0 12px 32px rgba(0, 0, 0, 0.52);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg-canvas);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--border-strong);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--ink-muted);
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Top Chrome Bar (44px) */
+    .topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 44px;
+      background: var(--bg-chrome);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      gap: 12px;
+      z-index: 40;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1 1 auto;
+      overflow: hidden;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 8px;
+      background: var(--ink);
+      color: var(--bg-surface);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      flex-shrink: 0;
+    }
+
+    .repo-chip {
+      max-width: 260px;
+      min-width: 0;
+      flex: 0 1 260px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-secondary);
+      padding: 3px 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      border-radius: var(--radius-pill);
+    }
+
+    .supervisor-pill {
+      max-width: 200px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .mobile-menu-btn {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    /* App Layout */
+    .shell {
+      display: flex;
+      padding-top: 44px;
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      position: fixed;
+      top: 44px;
+      bottom: 0;
+      left: 0;
+      width: 240px;
+      background: var(--bg-chrome);
+      border-right: 1px solid var(--border);
+      padding: 12px 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow-y: auto;
+      z-index: 30;
+    }
+
+    .nav-list {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .nav-group-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 8px 10px 4px;
+    }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-control);
+      background: transparent;
+      color: var(--ink-secondary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 500;
+      text-align: left;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      cursor: pointer;
+      transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+    }
+
+    .nav-item:hover {
+      background: var(--bg-hover);
+      color: var(--ink);
+    }
+
+    .nav-item.active {
+      background: var(--blue-bg);
+      color: var(--blue);
+      border-color: var(--blue-border);
+      font-weight: 600;
+    }
+
+    .nav-icon {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .sidebar-footer {
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+      margin-top: 12px;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-left: 6px;
+      padding-right: 6px;
+    }
+
+    .main-content {
+      margin-left: 240px;
+      flex: 1;
+      min-width: 0;
+      padding: 20px 24px 40px;
+      background: var(--bg-canvas);
+    }
+
+    .view {
+      display: none;
+      max-width: 1260px;
+      margin: 0 auto;
+    }
+
+    .view.active {
+      display: block;
+    }
+
+    /* Typography & Section Headers */
+    .page-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+
+    .page-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+    }
+
+    .page-subtitle {
+      margin: 3px 0 0;
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+    }
+
+    /* Cards, Panels, Tables (rounded-2xl = 16px) */
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .table-wrap {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      overflow-x: auto;
+      background: var(--bg-surface);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+
+    thead th {
+      background: var(--bg-table-head);
+      color: var(--ink-secondary);
+      font-weight: 600;
+      font-size: 11.5px;
+      text-align: left;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    tbody td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      color: var(--ink);
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr.clickable-row {
+      cursor: pointer;
+    }
+
+    tbody tr.clickable-row:hover,
+    tbody tr.selected-row {
+      background: var(--bg-chrome);
+    }
+
+    .text-right {
+      text-align: right;
+    }
+
+    /* Controls (rounded-xl = 10px-12px) */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.12s ease, border-color 0.12s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--bg-hover);
+      border-color: var(--border-strong);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--btn-primary-bg);
+      color: var(--btn-primary-ink);
+      border-color: var(--btn-primary-bg);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--btn-primary-hover);
+      border-color: var(--btn-primary-hover);
+    }
+
+    .btn-danger {
+      background: var(--red-bg);
+      color: var(--red);
+      border-color: var(--red-border);
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      border-color: var(--red);
+    }
+
+    .btn-sm {
+      padding: 5px 10px;
+      font-size: 12px;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    select,
+    textarea {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-input);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      outline: none;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--blue);
+    }
+
+    textarea.mono-area {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.5;
+      resize: vertical;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      margin-bottom: 5px;
+    }
+
+    .field-hint {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      margin-top: 4px;
+    }
+
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-control);
+      background: var(--bg-input);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      user-select: none;
+      transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+
+    .checkbox-label:hover {
+      background: var(--bg-hover);
+    }
+
+    .checkbox-label:has(input:checked) {
+      background: var(--blue-bg);
+      border-color: var(--blue-border);
+      color: var(--blue);
+    }
+
+    .checkbox-label input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      margin: 0;
+    }
+
+    .segmented {
+      display: inline-flex;
+      padding: 3px;
+      background: var(--bg-chrome);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      gap: 2px;
+    }
+
+    .seg-btn {
+      padding: 5px 12px;
+      border: none;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .seg-btn.active {
+      background: var(--bg-surface);
+      color: var(--ink);
+      border: 1px solid var(--border);
+      font-weight: 600;
+    }
+
+    /* Pills (rounded-full) */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 9px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--bg-chrome);
+      color: var(--ink-secondary);
+      font-size: 11.5px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .pill-green {
+      background: var(--green-bg);
+      color: var(--green);
+      border-color: var(--green-border);
+    }
+
+    .pill-amber {
+      background: var(--amber-bg);
+      color: var(--amber);
+      border-color: var(--amber-border);
+    }
+
+    .pill-red {
+      background: var(--red-bg);
+      color: var(--red);
+      border-color: var(--red-border);
+    }
+
+    .pill-blue {
+      background: var(--blue-bg);
+      color: var(--blue);
+      border-color: var(--blue-border);
+    }
+
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 9999px;
+      background: currentColor;
+      display: inline-block;
+    }
+
+    /* Alert Banners (rounded-xl = 12px) */
+    .banner {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 13px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-chrome);
+      margin-bottom: 12px;
+      font-size: 12.5px;
+    }
+
+    .banner-amber {
+      background: var(--amber-bg);
+      border-color: var(--amber-border);
+      color: var(--amber);
+    }
+
+    .banner-blue {
+      background: var(--blue-bg);
+      border-color: var(--blue-border);
+      color: var(--blue);
+    }
+
+    .banner-red {
+      background: var(--red-bg);
+      border-color: var(--red-border);
+      color: var(--red);
+    }
+
+    .banner-green {
+      background: var(--green-bg);
+      border-color: var(--green-border);
+      color: var(--green);
+    }
+
+    .banner-body {
+      color: var(--ink);
+    }
+
+    .banner-title {
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+
+    /* CLI Preview Bar */
+    .cli-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px;
+      background: var(--bg-chrome);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-top: 12px;
+    }
+
+    .cli-bar code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink);
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+
+    /* Grids & Layouts */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .kpi-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      padding: 12px 14px;
+    }
+
+    .kpi-label {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      font-weight: 500;
+    }
+
+    .kpi-value {
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-top: 3px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .kpi-sub {
+      font-size: 11.5px;
+      color: var(--ink-secondary);
+      margin-top: 2px;
+    }
+
+    .row-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .split-layout {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 14px;
+      align-items: start;
+    }
+
+    /* Tabs */
+    .tab-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      padding: 6px 12px;
+      border-radius: var(--radius-control);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .tab-btn:hover {
+      background: var(--bg-chrome);
+      color: var(--ink);
+    }
+
+    .tab-btn.active {
+      background: var(--bg-chrome);
+      color: var(--ink);
+      border-color: var(--border);
+      font-weight: 600;
+    }
+
+    /* Diff Viewer */
+    .diff-file {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+
+    .diff-file-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: var(--bg-table-head);
+      border-bottom: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+
+    .diff-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .diff-table td {
+      padding: 1px 8px;
+      border-bottom: none;
+      white-space: pre;
+    }
+
+    .diff-ln {
+      width: 44px;
+      text-align: right;
+      color: var(--ink-muted);
+      user-select: none;
+      border-right: 1px solid var(--border);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .diff-code {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    .diff-row-add td.diff-code {
+      background: var(--diff-add-bg);
+    }
+
+    .diff-row-add td.diff-ln {
+      background: var(--diff-add-gutter);
+      color: var(--green);
+    }
+
+    .diff-row-del td.diff-code {
+      background: var(--diff-del-bg);
+    }
+
+    .diff-row-del td.diff-ln {
+      background: var(--diff-del-gutter);
+      color: var(--red);
+    }
+
+    .diff-row-hunk td {
+      background: var(--diff-hunk-bg);
+      color: var(--ink-secondary);
+      padding-top: 4px;
+      padding-bottom: 4px;
+    }
+
+    pre.code-block {
+      margin: 0;
+      padding: 12px;
+      background: var(--bg-chrome);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.5;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* Modal (rounded-2xl = 16px) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(24, 24, 27, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 75;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 480px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      padding: 18px;
+      box-shadow: var(--shadow-modal);
+    }
+
+    .modal-title {
+      margin: 0 0 8px;
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .modal-body {
+      font-size: 13px;
+      color: var(--ink-secondary);
+      margin-bottom: 16px;
+    }
+
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .link-btn {
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: var(--blue);
+      font-family: inherit;
+      font-size: inherit;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+
+    .empty-state {
+      padding: 28px 16px;
+      text-align: center;
+      color: var(--ink-muted);
+      font-size: 12.5px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .sidebar-backdrop {
+      display: none;
+      position: fixed;
+      inset: 44px 0 0 0;
+      background: rgba(15, 23, 42, 0.36);
+      z-index: 25;
+    }
+
+    .sidebar-backdrop.open {
+      display: block;
+    }
+
+    .advanced-details {
+      padding: 0;
+      overflow: hidden;
+    }
+
+    .advanced-summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .advanced-summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .advanced-summary:hover {
+      background: var(--bg-table-head);
+    }
+
+    .advanced-chevron {
+      width: 16px;
+      height: 16px;
+      color: var(--ink-muted);
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: transform 0.14s ease;
+      flex-shrink: 0;
+    }
+
+    .advanced-details[open] .advanced-chevron {
+      transform: rotate(180deg);
+    }
+
+    .advanced-body {
+      padding: 0 16px 16px;
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+    }
+
+    .switch-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--bg-input);
+      cursor: pointer;
+    }
+
+    .switch-row:hover {
+      background: var(--bg-hover);
+    }
+
+    .switch-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .switch-desc {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      margin-top: 2px;
+    }
+
+    .preset-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px 16px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      margin-bottom: 14px;
+    }
+
+    .nowrap {
+      white-space: nowrap;
+    }
+
+    @media (max-width: 960px) {
+      .mobile-menu-btn {
+        display: inline-flex;
+      }
+      .sidebar {
+        transform: translateX(-100%);
+        transition: transform 0.15s ease;
+      }
+      .sidebar.open {
+        transform: translateX(0);
+      }
+      .main-content {
+        margin-left: 0;
+        padding: 16px;
+      }
+      .split-layout {
+        grid-template-columns: 1fr;
+      }
+      .grid-3,
+      .grid-4 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .repo-chip {
+        display: none;
+      }
+      .supervisor-pill {
+        max-width: 145px;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .grid-2,
+      .grid-3,
+      .grid-4 {
+        grid-template-columns: 1fr;
+      }
+      .supervisor-pill,
+      #topVersion {
+        display: none;
+      }
+    }
+
+    /* Rounded Moon/Sun Theme Toggle */
+    .theme-icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      border-radius: 9999px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--ink);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+    .theme-icon-btn:hover {
+      background: var(--bg-hover);
+      border-color: var(--blue);
+      color: var(--blue);
+    }
+    .theme-icon-btn svg {
+      width: 16px;
+      height: 16px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* Soft Rounded Checkboxes & Code Chips */
+    input[type="checkbox"] {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 16px;
+      height: 16px;
+      border: 1.5px solid var(--border-strong);
+      border-radius: 6px;
+      background: var(--bg-input);
+      display: inline-grid;
+      place-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color 0.12s ease, border-color 0.12s ease;
+    }
+    input[type="checkbox"]:hover {
+      border-color: var(--blue);
+    }
+    input[type="checkbox"]:checked {
+      background: var(--blue);
+      border-color: var(--blue);
+    }
+    input[type="checkbox"]:checked::after {
+      content: "";
+      width: 4px;
+      height: 8px;
+      border: solid #FFFFFF;
+      border-width: 0 2px 2px 0;
+      transform: rotate(45deg) translate(-0.5px, -0.5px);
+    }
+    code {
+      border-radius: 6px;
+    }
+    .brand-mark {
+      border-radius: 10px;
+    }
+
+    /* Custom Fully-Rounded Dropdowns (replaces sharp native OS select popups) */
+    .zt-select-wrap {
+      position: relative;
+      display: inline-block;
+      width: 100%;
+    }
+    .zt-select-wrap.zt-select-auto {
+      width: auto;
+    }
+    .zt-select-trigger {
+      width: 100%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 12px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-input);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 13px;
+      line-height: 1.4;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 0.12s ease, background-color 0.12s ease;
+    }
+    .zt-select-trigger:hover {
+      background: var(--bg-hover);
+    }
+    .zt-select-wrap.open .zt-select-trigger,
+    .zt-select-trigger:focus-visible {
+      outline: none;
+      border-color: var(--blue);
+    }
+    .zt-select-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .zt-select-chevron {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+      color: var(--ink-muted);
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: transform 0.14s ease;
+    }
+    .zt-select-wrap.open .zt-select-chevron {
+      transform: rotate(180deg);
+    }
+    .zt-select-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      min-width: 100%;
+      max-height: 260px;
+      overflow-y: auto;
+      padding: 6px;
+      border-radius: 16px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      z-index: 75;
+      display: none;
+      box-shadow: var(--shadow-modal);
+    }
+    .zt-select-wrap.open .zt-select-menu {
+      display: block;
+    }
+    .zt-select-option {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 10px;
+      border: none;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 13px;
+      text-align: left;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.1s ease;
+    }
+    .zt-select-option:hover,
+    .zt-select-option:focus-visible {
+      outline: none;
+      background: var(--bg-hover);
+    }
+    .zt-select-option.selected {
+      background: var(--bg-active);
+      font-weight: 500;
+    }
+    .zt-select-check {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+      color: var(--blue);
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      opacity: 0;
+    }
+    .zt-select-option.selected .zt-select-check {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <!-- Top 44px Bar -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle navigation">
+        <svg class="nav-icon" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <div class="brand">
+        <span class="brand-mark">zt</span>
+        <span>ZeroToken</span>
+        <span class="pill mono" id="topVersion">v0.1.0</span>
+      </div>
+      <span class="repo-chip" id="topRepoPath" title="">loading...</span>
+    </div>
+    <div class="topbar-right">
+      <span class="pill" id="topGitPill"><span class="dot"></span>Git: checking</span>
+      <span class="pill" id="topOllamaPill"><span class="dot"></span>Ollama: checking</span>
+      <span class="pill supervisor-pill" id="topSupervisorPill" title="">Supervisor: -</span>
+      <button type="button" class="theme-icon-btn" id="themeToggleBtn" aria-label="Toggle theme" title="Switch to Dark Mode"></button>
+    </div>
+  </header>
+
+  <div class="shell">
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+    <!-- Left Sidebar (w-60 = 240px) -->
+    <aside class="sidebar" id="sidebar">
+      <div>
+        <div class="nav-group-label">Workspace</div>
+        <nav class="nav-list" aria-label="ZeroToken sections">
+          <button type="button" class="nav-item active" data-view="run">
+            <svg class="nav-icon" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+            <span>Run Task</span>
+          </button>
+          <button type="button" class="nav-item" data-view="history">
+            <svg class="nav-icon" viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+            <span>History &amp; Rollback</span>
+          </button>
+          <button type="button" class="nav-item" data-view="bench">
+            <svg class="nav-icon" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            <span>Benchmarks</span>
+          </button>
+          <button type="button" class="nav-item" data-view="stats">
+            <svg class="nav-icon" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            <span>Telemetry &amp; Stats</span>
+          </button>
+
+          <div class="nav-group-label">Environment</div>
+          <button type="button" class="nav-item" data-view="models">
+            <svg class="nav-icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/></svg>
+            <span>Local Models</span>
+          </button>
+          <button type="button" class="nav-item" data-view="doctor">
+            <svg class="nav-icon" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            <span>System Doctor</span>
+          </button>
+          <button type="button" class="nav-item" data-view="config">
+            <svg class="nav-icon" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+            <span>Configuration</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="mono" id="sidebarConfigLabel">config: default</div>
+        <div>Localhost 127.0.0.1</div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- 1. RUN TASK -->
+      <section class="view active" id="view-run">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Run Task</h1>
+            <p class="page-subtitle">Execute the 3-tier hybrid coding orchestrator with local verification and snapshot safety.</p>
+          </div>
+          <div class="row-actions">
+            <button type="button" class="btn btn-sm" id="refreshMetaBtn">Refresh Status</button>
+          </div>
+        </div>
+
+        <div class="banner banner-amber hidden" id="runDirtyBanner">
+          <div class="banner-body">
+            <div class="banner-title" id="runDirtyTitle">Dirty Working Tree</div>
+            <div id="runDirtyDetail" class="mono"></div>
+          </div>
+          <span class="pill pill-amber">git status</span>
+        </div>
+
+        <div class="banner banner-blue hidden" id="runDryNoticeBanner">
+          <div class="banner-body">
+            <div class="banner-title">Dry-Run Cloud Notice</div>
+            <div>On Tier 2/3, <code>--dry-run</code> still invokes the Supervisor CLI to generate and cache the plan unless <code>--reuse-plan</code> is enabled.</div>
+          </div>
+          <span class="pill pill-blue">dry-run</span>
+        </div>
+
+        <div class="card">
+          <div style="margin-bottom: 12px;">
+            <label class="field-label" for="runTaskInput">Coding Task</label>
+            <textarea id="runTaskInput" rows="3" placeholder="Describe the coding task, bugfix, or refactor to run..."></textarea>
+          </div>
+
+          <div class="grid-3" style="margin-bottom: 12px;">
+            <div>
+              <span class="field-label">Execution Mode</span>
+              <div class="segmented" id="runTierGroup">
+                <button type="button" class="seg-btn active" data-tier="auto" title="Let ZeroToken automatically select Tier 1, 2, or 3">Auto</button>
+                <button type="button" class="seg-btn" data-tier="1" title="Local Ollama execution only (no cloud calls)">T1 Local</button>
+                <button type="button" class="seg-btn" data-tier="2" title="Single Supervisor CLI planner + local worker">T2 Hybrid</button>
+                <button type="button" class="seg-btn" data-tier="3" title="Dual-CLI council debate + evidence diff review">T3 Council</button>
+              </div>
+            </div>
+            <div>
+              <label class="field-label" for="runConfigSelect">Configuration File</label>
+              <select id="runConfigSelect">
+                <option value="">Active default</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="runMarkdownInput">Markdown Report Path (optional)</label>
+              <input type="text" id="runMarkdownInput" class="mono" placeholder=".zerotoken/run_report.md">
+            </div>
+          </div>
+
+          <div class="row-actions" style="justify-content: space-between;">
+            <div class="row-actions">
+              <label class="checkbox-label" title="Plan only without modifying files on disk (--dry-run)"><input type="checkbox" id="flagDryRun"> Dry Run (Plan Only)</label>
+              <label class="checkbox-label" title="Enable opt-in evidence-based diff review on Tier 2 (--review)"><input type="checkbox" id="flagReview"> Review Tier 2 Diff</label>
+              <label class="checkbox-label" title="Skip final evidence-based cloud diff review (--no-review)"><input type="checkbox" id="flagNoReview"> Skip Diff Review</label>
+              <label class="checkbox-label" title="Reuse cached plan if valid (--reuse-plan)"><input type="checkbox" id="flagReusePlan"> Reuse Cached Plan</label>
+              <label class="checkbox-label" title="Fall back to local Ollama planning if Supervisor CLIs fail (--fallback-local)"><input type="checkbox" id="flagFallbackLocal"> Local Planning Fallback</label>
+            </div>
+            <button type="button" class="btn btn-primary" id="executeRunBtn">Run Task</button>
+          </div>
+
+          <div class="cli-bar">
+            <code id="runCliPreview">zt run "..."</code>
+            <button type="button" class="btn btn-sm" id="copyRunCliBtn">Copy CLI</button>
+          </div>
+        </div>
+
+        <div id="runResultContainer" class="hidden">
+          <div class="banner banner-amber hidden" id="runConflictBanner">
+            <div class="banner-body">
+              <div class="banner-title">Exit Code 3 — Unresolved Review Conflict</div>
+              <div>Evidence-Based Review reached the round cap with unresolved conflict(s). Gate-verified edits and pre-run snapshots were preserved on disk.</div>
+            </div>
+            <button type="button" class="btn btn-sm" id="goToRollbackBtn">Inspect Snapshot &amp; Rollback</button>
+          </div>
+
+          <div class="banner banner-red hidden" id="runErrorBanner">
+            <div class="banner-body">
+              <div class="banner-title">Run Error</div>
+              <div id="runErrorDetail"></div>
+            </div>
+          </div>
+
+          <div class="kpi-grid" id="runKpiGrid"></div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="tab-bar" style="border-bottom: none; padding-bottom: 0; margin-bottom: 0;">
+                <button type="button" class="tab-btn active" data-run-tab="trace">Execution Trace</button>
+                <button type="button" class="tab-btn" data-run-tab="diff">SafePatcher Diff</button>
+                <button type="button" class="tab-btn" data-run-tab="verifier">Verifier Gate</button>
+                <button type="button" class="tab-btn" data-run-tab="review">Evidence Review</button>
+              </div>
+              <div class="row-actions">
+                <button type="button" class="btn btn-sm" id="copyRunMdBtn">Copy Markdown</button>
+                <button type="button" class="btn btn-sm" id="downloadRunMdBtn">Download .md</button>
+              </div>
+            </div>
+
+            <div id="runTab-trace"></div>
+            <div id="runTab-diff" class="hidden"></div>
+            <div id="runTab-verifier" class="hidden"></div>
+            <div id="runTab-review" class="hidden"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. HISTORY & ROLLBACK -->
+      <section class="view" id="view-history">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">History &amp; Rollback</h1>
+            <p class="page-subtitle">Inspect recorded runs, verify live SHA-256 file hashes on disk, and safely restore snapshots.</p>
+          </div>
+          <div class="row-actions">
+            <select id="historyLastSelect" style="width: auto;">
+              <option value="20" selected>Last 20</option>
+              <option value="50">Last 50</option>
+              <option value="100">Last 100</option>
+            </select>
+            <button type="button" class="btn btn-sm" id="refreshHistoryBtn">Refresh</button>
+          </div>
+        </div>
+
+        <div id="historyAlertBanner" class="banner hidden"></div>
+
+        <div class="split-layout">
+          <div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Run ID</th>
+                    <th>Tier</th>
+                    <th>Result</th>
+                    <th>Review</th>
+                    <th class="text-right">Cloud / Local</th>
+                    <th class="text-right">Duration</th>
+                    <th>Snapshot</th>
+                  </tr>
+                </thead>
+                <tbody id="historyRunsBody">
+                  <tr><td colspan="7" class="empty-state">Loading run history...</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="card hidden" id="orphanSnapshotsCard" style="margin-top: 14px;">
+              <div class="card-header">
+                <h2 class="card-title">Standalone Snapshots on Disk</h2>
+              </div>
+              <div id="orphanSnapshotsList" class="row-actions"></div>
+            </div>
+          </div>
+
+          <div class="card" id="snapshotDetailCard">
+            <div class="card-header">
+              <h2 class="card-title">Snapshot Inspector</h2>
+              <span class="pill mono" id="snapshotRunIdPill">none selected</span>
+            </div>
+            <div id="snapshotDetailBody">
+              <div class="empty-state">Select a run with a preserved snapshot to inspect live SHA-256 hashes and roll back.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. BENCHMARKS -->
+      <section class="view" id="view-bench">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Benchmarks</h1>
+            <p class="page-subtitle">Compare Local-Only, Hybrid, and Cloud CLI performance across the 15-task benchmark suite.</p>
+          </div>
+          <div class="row-actions">
+            <button type="button" class="btn btn-sm" id="refreshBenchLatestBtn">Load Latest Report</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Benchmark Configuration</h2>
+            <div class="segmented" id="benchTierFilter">
+              <button type="button" class="seg-btn active" data-tier="ALL">ALL</button>
+              <button type="button" class="seg-btn" data-tier="1">T1</button>
+              <button type="button" class="seg-btn" data-tier="2">T2</button>
+              <button type="button" class="seg-btn" data-tier="3">T3</button>
+            </div>
+          </div>
+
+          <div class="grid-4" style="margin-bottom: 12px;">
+            <div>
+              <span class="field-label">Execution Modes</span>
+              <div class="row-actions">
+                <label class="checkbox-label" title="Run tasks using only local Ollama models (--modes local)"><input type="checkbox" class="bench-mode-cb" value="local" checked> Local Only</label>
+                <label class="checkbox-label" title="Run ZeroToken hybrid orchestration (--modes hybrid)"><input type="checkbox" class="bench-mode-cb" value="hybrid"> Hybrid</label>
+                <label class="checkbox-label" title="Run direct Supervisor CLI baseline (--modes cloud)"><input type="checkbox" class="bench-mode-cb" value="cloud"> Cloud Baseline</label>
+              </div>
+            </div>
+            <div>
+              <label class="field-label" for="benchRepeatsInput">Repeats per Task</label>
+              <input type="number" id="benchRepeatsInput" min="1" max="20" value="1">
+            </div>
+            <div>
+              <label class="field-label" for="benchMaxMinInput">Time Budget (minutes)</label>
+              <input type="number" id="benchMaxMinInput" min="0.5" step="0.5" placeholder="No limit">
+            </div>
+            <div>
+              <span class="field-label">Workspace Cleanup</span>
+              <label class="checkbox-label" title="Preserve temporary benchmark directories after completion (--keep-workdirs)"><input type="checkbox" id="benchKeepWorkdirs"> Keep Workdirs</label>
+            </div>
+          </div>
+
+          <div class="banner banner-blue" id="benchEstimateBanner">
+            <div class="banner-body">
+              <div class="banner-title">Pre-Run Cloud Call Estimate <span class="pill" id="benchSelectionSummary" style="margin-left:6px;">0 selected</span></div>
+              <div id="benchEstimateText" class="tabular">Calculating estimate...</div>
+            </div>
+            <div class="row-actions">
+              <button type="button" class="btn btn-sm" id="benchSelectVisibleBtn">Select Visible</button>
+              <button type="button" class="btn btn-sm" id="benchSelectTierOnlyBtn">Only This Tier</button>
+              <button type="button" class="btn btn-sm" id="benchSelectNoneBtn">Clear All</button>
+            </div>
+          </div>
+
+          <div class="table-wrap" style="max-height: 260px; overflow-y: auto; margin-bottom: 12px;">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width: 36px;"><input type="checkbox" id="benchHeaderToggleAll" title="Toggle all visible tasks"></th>
+                  <th>Task ID</th>
+                  <th>Tier</th>
+                  <th>Title</th>
+                  <th>Verification</th>
+                </tr>
+              </thead>
+              <tbody id="benchTasksBody">
+                <tr><td colspan="5" class="empty-state">Loading benchmark suite...</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="row-actions" style="justify-content: space-between;">
+            <div class="cli-bar" style="margin-top: 0; flex: 1; min-width: 240px;">
+              <code id="benchCliPreview">zt bench --modes local</code>
+              <button type="button" class="btn btn-sm" id="copyBenchCliBtn">Copy CLI</button>
+            </div>
+            <button type="button" class="btn btn-primary" id="startBenchBtn">Run Benchmark</button>
+          </div>
+        </div>
+
+        <div class="banner banner-blue hidden" id="benchJobBanner">
+          <div class="banner-body">
+            <div class="banner-title" id="benchJobTitle">Benchmark Job Status</div>
+            <div id="benchJobDetail" class="tabular"></div>
+          </div>
+          <span class="pill pill-blue" id="benchJobPill">running</span>
+        </div>
+
+        <div id="benchReportSection" class="hidden">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" id="benchReportHeading">Benchmark Results</h2>
+                <div class="field-hint" id="benchReportMeta"></div>
+              </div>
+              <div class="row-actions">
+                <button type="button" class="btn btn-sm" id="downloadBenchCsvBtn">Download CSV</button>
+                <button type="button" class="btn btn-sm" id="downloadBenchMdBtn">Download Markdown</button>
+              </div>
+            </div>
+
+            <div class="table-wrap" style="margin-bottom: 12px;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Mode</th>
+                    <th class="text-right">Pass Rate</th>
+                    <th class="text-right">Cloud Calls</th>
+                    <th class="text-right">Cloud Tokens</th>
+                    <th class="text-right">Tok/Solved</th>
+                    <th>Token Source</th>
+                    <th class="text-right">Savings %</th>
+                    <th class="text-right">Local Tokens</th>
+                    <th class="text-right">Avg Latency</th>
+                    <th class="text-right">Swaps / Esc</th>
+                  </tr>
+                </thead>
+                <tbody id="benchModeSummaryBody"></tbody>
+              </table>
+            </div>
+
+            <div class="tab-bar">
+              <button type="button" class="tab-btn active" data-bench-tab="matrix">Task Matrix</button>
+              <button type="button" class="tab-btn" data-bench-tab="failures">Failure Diagnostics</button>
+            </div>
+
+            <div id="benchTab-matrix"></div>
+            <div id="benchTab-failures" class="hidden"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. TELEMETRY & STATS -->
+      <section class="view" id="view-stats">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Telemetry &amp; Stats</h1>
+            <p class="page-subtitle">Cumulative local-first efficiency, VRAM swaps, escalations, and recent run telemetry.</p>
+          </div>
+          <div class="row-actions">
+            <select id="statsLastSelect" style="width: auto;">
+              <option value="10" selected>Last 10</option>
+              <option value="25">Last 25</option>
+              <option value="50">Last 50</option>
+              <option value="100">Last 100</option>
+            </select>
+            <button type="button" class="btn btn-sm" id="refreshStatsBtn">Refresh</button>
+            <button type="button" class="btn btn-sm" id="copyStatsMdBtn">Copy Markdown</button>
+            <button type="button" class="btn btn-sm" id="downloadStatsMdBtn">Download .md</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="statsKpiGrid"></div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Run ID</th>
+                <th>Tier</th>
+                <th>Result</th>
+                <th>Review</th>
+                <th class="text-right">Cloud</th>
+                <th class="text-right">Local</th>
+                <th class="text-right">Cloud Tok</th>
+                <th class="text-right">Local Tok</th>
+                <th class="text-right">Savings</th>
+                <th class="text-right">Duration</th>
+              </tr>
+            </thead>
+            <tbody id="statsRunsBody">
+              <tr><td colspan="10" class="empty-state">Loading stats...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 5. LOCAL MODELS -->
+      <section class="view" id="view-models">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Local Models</h1>
+            <p class="page-subtitle">Installed Ollama chat models and matched ZeroToken capability profiles.</p>
+          </div>
+          <div class="row-actions">
+            <button type="button" class="btn btn-sm" id="refreshModelsBtn">Refresh Models</button>
+          </div>
+        </div>
+
+        <div id="modelsHealthBanner" class="banner hidden"></div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Model</th>
+                <th>Params</th>
+                <th>Quant</th>
+                <th class="text-right">Size (GB)</th>
+                <th class="text-right">Context</th>
+                <th>Capabilities</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody id="modelsTableBody">
+              <tr><td colspan="7" class="empty-state">Loading local models...</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div id="modelsFilteredCard" class="card hidden" style="margin-top: 14px;">
+          <div class="card-header">
+            <h2 class="card-title">Filtered Models</h2>
+          </div>
+          <div id="modelsFilteredBody" class="field-hint" style="margin-top: 0;"></div>
+        </div>
+      </section>
+
+      <!-- 6. SYSTEM DOCTOR -->
+      <section class="view" id="view-doctor">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">System Doctor</h1>
+            <p class="page-subtitle">Verify Python, Git, Ollama daemon, Supervisor CLIs, and local telemetry storage readiness.</p>
+          </div>
+          <div class="row-actions">
+            <label class="checkbox-label" title="Fail check if any required dependency is offline or warning (--strict)"><input type="checkbox" id="doctorStrictCb"> Strict Mode</label>
+            <label class="checkbox-label" title="Send a tiny JSON probe to each enabled Supervisor CLI to verify auth and model access (--deep)"><input type="checkbox" id="doctorDeepCb"> Deep Auth Probe</label>
+            <button type="button" class="btn btn-primary btn-sm" id="runDoctorBtn">Run Checks</button>
+          </div>
+        </div>
+
+        <div class="banner banner-amber hidden" id="doctorDeepWarning">
+          <div class="banner-body">
+            <div class="banner-title">Deep Auth &amp; Model Probe (Uses Quota)</div>
+            <div>Deep Auth Probe sends one tiny JSON ping per enabled Supervisor CLI to confirm authentication and model availability, which uses a small amount of CLI quota.</div>
+          </div>
+          <span class="pill pill-amber">Uses Quota</span>
+        </div>
+
+        <div id="doctorSummaryBanner" class="banner hidden"></div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th>Component</th>
+                <th>Status</th>
+                <th>Required</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody id="doctorTableBody">
+              <tr><td colspan="5" class="empty-state">Click "Run Checks" to inspect system dependencies.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div id="doctorRemediationCard" class="card hidden" style="margin-top: 14px;">
+          <div class="card-header">
+            <h2 class="card-title">Remediation Hints</h2>
+          </div>
+          <ul id="doctorRemediationList" style="margin: 0; padding-left: 18px;"></ul>
+        </div>
+      </section>
+
+      <!-- 7. CONFIGURATION -->
+      <section class="view" id="view-config">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Configuration</h1>
+            <p class="page-subtitle">Edit and validate ZeroToken YAML configuration against strict Pydantic guardrails.</p>
+          </div>
+          <div class="row-actions">
+            <select id="configPathSelect" style="width: auto; min-width: 220px;"></select>
+            <div class="segmented" id="configModeToggle">
+              <button type="button" class="seg-btn active" data-cfg-mode="form">Form View</button>
+              <button type="button" class="seg-btn" data-cfg-mode="yaml">Raw YAML</button>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="saveConfigBtn">Validate &amp; Save</button>
+          </div>
+        </div>
+
+        <div id="configStatusBanner" class="banner hidden"></div>
+
+        <div id="configFormContainer">
+          <!-- Preset Profiles -->
+          <div class="preset-bar">
+            <div>
+              <div class="card-title">Quick Preset Profiles</div>
+              <div class="field-hint" style="margin-top: 2px;">Apply recommended defaults with one click, then review and save.</div>
+            </div>
+            <div class="row-actions">
+              <button type="button" class="btn btn-sm" data-cfg-preset="balanced">Balanced (Recommended)</button>
+              <button type="button" class="btn btn-sm" data-cfg-preset="local_only">Local-Only Privacy</button>
+              <button type="button" class="btn btn-sm" data-cfg-preset="strict">Strict Verification</button>
+            </div>
+          </div>
+
+          <!-- Essential Settings -->
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Ollama Connection</h2>
+                <button type="button" class="btn btn-sm" id="testOllamaBtn">Test Connection</button>
+              </div>
+              <div style="margin-bottom: 10px;">
+                <label class="field-label" for="cfgOllamaUrl">Ollama Server URL</label>
+                <input type="text" id="cfgOllamaUrl" class="mono" placeholder="http://localhost:11434">
+                <div class="field-hint">Local Ollama HTTP daemon endpoint used for all worker inference.</div>
+              </div>
+              <div id="cfgOllamaTestResult" class="field-hint hidden" style="margin-top: 6px;"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Verification &amp; Privacy</h2>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 8px;">
+                <label class="switch-row">
+                  <div>
+                    <div class="switch-title">Enable Ruff Linter</div>
+                    <div class="switch-desc">Run fast syntax and undefined-name lint checks on every edit.</div>
+                  </div>
+                  <input type="checkbox" id="cfgEnableRuff">
+                </label>
+                <label class="switch-row">
+                  <div>
+                    <div class="switch-title">Enable Mypy Type Check</div>
+                    <div class="switch-desc">Enforce strict static type checking during the local verification gate.</div>
+                  </div>
+                  <input type="checkbox" id="cfgEnableMypy">
+                </label>
+                <label class="switch-row">
+                  <div>
+                    <div class="switch-title">Redact Secrets Before Sending</div>
+                    <div class="switch-desc">Mask API keys, tokens, and credentials from outbound Supervisor payloads.</div>
+                  </div>
+                  <input type="checkbox" id="cfgRedactPayloads">
+                </label>
+                <label class="switch-row">
+                  <div>
+                    <div class="switch-title">Export Verified Trajectories</div>
+                    <div class="switch-desc">Save passing local repair trajectories for offline evaluation.</div>
+                  </div>
+                  <input type="checkbox" id="cfgExportTraj">
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Supervisor CLIs</h2>
+                <div class="field-hint" style="margin-top: 2px;">Enable cloud CLI supervisors, override models per project, or add custom CLI tools.</div>
+              </div>
+              <button type="button" class="btn btn-sm btn-primary" id="openAddSupervisorBtn">+ Add Supervisor</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Enabled</th>
+                    <th>Name</th>
+                    <th>Adapter</th>
+                    <th>Model Override</th>
+                    <th>Timeout (s)</th>
+                    <th class="text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="cfgSupervisorsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Review &amp; Escalation</h2>
+              <span class="pill">Guardrails Enforced</span>
+            </div>
+            <div class="grid-2" style="margin-bottom: 12px;">
+              <label class="switch-row">
+                <div>
+                  <div class="switch-title">Tier 3 Diff Review</div>
+                  <div class="switch-desc">Run evidence-based supervisor diff review on complex Tier 3 tasks.</div>
+                </div>
+                <input type="checkbox" id="cfgRevTier3">
+              </label>
+              <label class="switch-row">
+                <div>
+                  <div class="switch-title">Tier 2 Diff Review</div>
+                  <div class="switch-desc">Run evidence-based diff review on Tier 2 hybrid tasks by default.</div>
+                </div>
+                <input type="checkbox" id="cfgRevTier2">
+              </label>
+              <label class="switch-row">
+                <div>
+                  <div class="switch-title">Auto-Escalate Local Failures</div>
+                  <div class="switch-desc">Send a compact failure summary to a Supervisor CLI when local retries exhaust.</div>
+                </div>
+                <input type="checkbox" id="cfgEscEnabled">
+              </label>
+              <div>
+                <label class="field-label" for="cfgEscMaxPerRun">Max Escalations per Run (0–10)</label>
+                <input type="number" id="cfgEscMaxPerRun" min="0" max="10">
+                <div class="field-hint">Caps how many failing subtasks can escalate to cloud diagnosis per run.</div>
+              </div>
+            </div>
+            <div class="grid-3">
+              <div>
+                <label class="field-label" for="cfgMaxDebate">Max Debate Rounds (0–2)</label>
+                <input type="number" id="cfgMaxDebate" min="0" max="2">
+              </div>
+              <div>
+                <label class="field-label" for="cfgMaxRetries">Max Local Retries (0–3)</label>
+                <input type="number" id="cfgMaxRetries" min="0" max="3">
+              </div>
+              <div>
+                <label class="field-label" for="cfgMaxReview">Max Review Rounds (0–2)</label>
+                <input type="number" id="cfgMaxReview" min="0" max="2">
+              </div>
+            </div>
+          </div>
+
+          <!-- Progressive Disclosure: Advanced Settings (Collapsed by Default) -->
+          <details class="card advanced-details" id="cfgAdvancedDetails">
+            <summary class="advanced-summary">
+              <div>
+                <div class="card-title">Advanced Settings</div>
+                <div class="field-hint" style="margin-top: 2px;">Timeouts, context windows, token budgets, lint rules, diff limits, and storage directory.</div>
+              </div>
+              <svg class="advanced-chevron" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </summary>
+            <div class="advanced-body">
+              <div class="grid-2">
+                <div>
+                  <div class="card-title" style="margin-bottom: 10px;">Ollama Timeouts &amp; Context Window</div>
+                  <div class="grid-2" style="margin-bottom: 12px;">
+                    <div>
+                      <label class="field-label" for="cfgOllamaReqTimeout">Health Request Timeout (s)</label>
+                      <input type="number" id="cfgOllamaReqTimeout" step="0.5" min="1">
+                    </div>
+                    <div>
+                      <label class="field-label" for="cfgOllamaChatTimeout">Chat Inference Timeout (s)</label>
+                      <input type="number" id="cfgOllamaChatTimeout" step="1" min="1">
+                    </div>
+                    <div>
+                      <label class="field-label" for="cfgOllamaDefaultCtx">Default Context Window</label>
+                      <input type="number" id="cfgOllamaDefaultCtx" step="512" min="1024" max="131072">
+                    </div>
+                    <div>
+                      <label class="field-label" for="cfgOllamaMaxCtx">Max Context Window</label>
+                      <input type="number" id="cfgOllamaMaxCtx" step="512" min="1024" max="262144">
+                    </div>
+                    <div>
+                      <label class="field-label" for="cfgOllamaHeadroom">Output Headroom Tokens</label>
+                      <input type="number" id="cfgOllamaHeadroom" step="256" min="256" max="32768">
+                    </div>
+                  </div>
+
+                  <div class="card-title" style="margin-bottom: 10px;">Context Compiler Budgets</div>
+                  <div class="grid-2">
+                    <div>
+                      <label class="field-label" for="cfgMaxSkeleton">Repo Skeleton Budget (tokens)</label>
+                      <input type="number" id="cfgMaxSkeleton" min="256" max="32000">
+                    </div>
+                    <div>
+                      <label class="field-label" for="cfgMaxSlice">Focused Slice Budget (tokens)</label>
+                      <input type="number" id="cfgMaxSlice" min="512" max="64000">
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="card-title" style="margin-bottom: 10px;">Verifier &amp; Storage</div>
+                  <div class="grid-2" style="margin-bottom: 12px;">
+                    <div>
+                      <label class="field-label" for="cfgVerifierTimeout">Verification Timeout (s)</label>
+                      <input type="number" id="cfgVerifierTimeout" step="1" min="1">
+                    </div>
+                    <div>
+                      <label class="field-label" for="cfgVerifierTail">Max Error Tail Lines</label>
+                      <input type="number" id="cfgVerifierTail" min="10" max="500">
+                    </div>
+                    <div>
+                      <label class="field-label" for="cfgRuffRules">Ruff Blocking Rules</label>
+                      <input type="text" id="cfgRuffRules" class="mono">
+                    </div>
+                    <div>
+                      <label class="field-label" for="cfgStateDir">State &amp; Telemetry Directory</label>
+                      <input type="text" id="cfgStateDir" class="mono">
+                    </div>
+                  </div>
+
+                  <div class="card-title" style="margin-bottom: 10px;">Review &amp; Escalation Payload Limits</div>
+                  <div class="grid-2">
+                    <div>
+                      <label class="field-label" for="cfgRevMaxDiff">Max Review Diff Lines</label>
+                      <input type="number" id="cfgRevMaxDiff" min="50" max="2000">
+                    </div>
+                    <div>
+                      <label class="field-label" for="cfgRevCtx">Evidence Context Lines</label>
+                      <input type="number" id="cfgRevCtx" min="2" max="40">
+                    </div>
+                    <div>
+                      <label class="field-label" for="cfgRevMaxIssues">Max Blocking Issues</label>
+                      <input type="number" id="cfgRevMaxIssues" min="1" max="10">
+                    </div>
+                    <div>
+                      <label class="field-label" for="cfgEscMaxDiff">Max Escalation Diff Lines</label>
+                      <input type="number" id="cfgEscMaxDiff" min="20" max="600">
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div id="configYamlContainer" class="card hidden">
+          <div class="card-header">
+            <h2 class="card-title">Raw YAML Editor</h2>
+            <span class="field-hint" style="margin-top: 0;">Validated against ZeroToken schema rules before atomic write</span>
+          </div>
+          <textarea id="cfgRawYamlTextarea" rows="24" class="mono-area"></textarea>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Add Supervisor Modal -->
+  <div class="modal-backdrop" id="addSupervisorModal" role="dialog" aria-modal="true" aria-labelledby="addSupervisorModalTitle">
+    <div class="modal-card">
+      <h3 class="modal-title" id="addSupervisorModalTitle">Add Supervisor CLI</h3>
+      <div class="modal-body" style="margin-bottom: 12px;">
+        <div class="grid-2" style="margin-bottom: 10px;">
+          <div>
+            <label class="field-label" for="newCliName">Supervisor Name</label>
+            <input type="text" id="newCliName" placeholder="e.g. claude">
+          </div>
+          <div>
+            <label class="field-label" for="newCliAdapter">Adapter Type</label>
+            <select id="newCliAdapter">
+              <option value="generic">Generic JSON CLI</option>
+              <option value="gemini">Gemini CLI</option>
+              <option value="codex">Codex CLI</option>
+              <option value="auto">Auto-detect</option>
+            </select>
+          </div>
+        </div>
+        <div style="margin-bottom: 10px;">
+          <label class="field-label" for="newCliCommand">Command Arguments (one per line or space-separated)</label>
+          <textarea id="newCliCommand" rows="3" class="mono-area" placeholder="claude&#10;-p&#10;Return ONLY valid JSON matching the schema.&#10;--output-format&#10;json"></textarea>
+        </div>
+        <div class="grid-2">
+          <div>
+            <label class="field-label" for="newCliModel">Model Override (optional)</label>
+            <input type="text" id="newCliModel" class="mono" placeholder="Leave blank for CLI default">
+          </div>
+          <div>
+            <label class="field-label" for="newCliTimeout">Timeout (seconds)</label>
+            <input type="number" id="newCliTimeout" min="10" value="180">
+          </div>
+        </div>
+        <div id="newCliError" class="field-hint hidden" style="color: var(--red); margin-top: 8px;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="cancelAddSupervisorBtn">Cancel</button>
+        <button type="button" class="btn btn-primary" id="confirmAddSupervisorBtn">Add Supervisor</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- In-Page Confirmation Modal -->
+  <div class="modal-backdrop" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+    <div class="modal-card">
+      <h3 class="modal-title" id="confirmModalTitle">Confirm Action</h3>
+      <div class="modal-body" id="confirmModalBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="confirmModalCancel">Cancel</button>
+        <button type="button" class="btn btn-primary" id="confirmModalConfirm">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const state = {
+        meta: null,
+        runTier: "auto",
+        lastRunData: null,
+        runsList: [],
+        selectedRunId: null,
+        selectedSnapshot: null,
+        benchTasks: [],
+        benchTierFilter: "ALL",
+        benchSelectedIds: new Set(),
+        benchLatest: null,
+        benchPollTimer: null,
+        statsData: null,
+        configMode: "form",
+        configObj: null,
+        configPath: "",
+        modalCallback: null,
+      };
+
+      const $ = (id) => document.getElementById(id);
+
+      function escapeHtml(val) {
+        return String(val ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      const TOKEN_SOURCE_LABELS = {
+        "cli_reported": "CLI-reported",
+        "cli-reported": "CLI-reported",
+        "input_only_estimate": "Input-only estimate",
+        "input-only estimate": "Input-only estimate",
+        "mixed": "Mixed",
+        "none": "None",
+      };
+
+      function formatTokenSource(src) {
+        return TOKEN_SOURCE_LABELS[src] || String(src || "None");
+      }
+
+      const STATUS_LABELS = {
+        "passed": "Passed",
+        "failed": "Failed",
+        "conflict": "Conflict",
+        "dry_run": "Dry Run",
+      };
+
+      function formatStatusLabel(st) {
+        return STATUS_LABELS[st] || String(st || "");
+      }
+
+      const REVIEW_LABELS = {
+        "skipped": "Skipped",
+        "approved": "Approved",
+        "approved_after_fixes": "Approved (Fixed)",
+        "conflict": "Conflict",
+        "error": "Error",
+      };
+
+      function formatReviewLabel(rv) {
+        return REVIEW_LABELS[rv] || String(rv || "Skipped");
+      }
+
+      const COUNCIL_MODE_LABELS = {
+        "single_cli_planner": "Single-CLI Planner",
+        "single_cli_adversarial": "Single-CLI Adversarial",
+        "cross_model_council": "Cross-Model Council",
+        "cached_plan": "Cached Plan",
+      };
+
+      function formatCouncilMode(mode) {
+        return COUNCIL_MODE_LABELS[mode] || String(mode || "");
+      }
+
+      const TIER_LABELS = {
+        1: "Local-Only",
+        2: "Single-CLI Hybrid",
+        3: "Dual-CLI Council",
+      };
+
+      function formatTierName(tier) {
+        return TIER_LABELS[Number(tier)] || "";
+      }
+
+      async function apiFetch(url, options) {
+        const resp = await fetch(url, {
+          headers: { "Content-Type": "application/json", ...(options && options.headers ? options.headers : {}) },
+          ...options,
+        });
+        const text = await resp.text();
+        let data = {};
+        try {
+          data = text ? JSON.parse(text) : {};
+        } catch (_err) {
+          data = { detail: text };
+        }
+        if (!resp.ok) {
+          const err = new Error(data.detail || `HTTP ${resp.status}`);
+          err.status = resp.status;
+          err.payload = data;
+          throw err;
+        }
+        return data;
+      }
+
+      function downloadTextFile(filename, content, mimeType) {
+        const blob = new Blob([content], { type: mimeType || "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      async function copyText(text, btnEl) {
+        try {
+          await navigator.clipboard.writeText(text);
+          if (btnEl) {
+            const orig = btnEl.textContent;
+            btnEl.textContent = "Copied";
+            setTimeout(() => { btnEl.textContent = orig; }, 1200);
+          }
+        } catch (_err) {
+          // Clipboard API unavailable in restricted contexts
+        }
+      }
+
+      // Theme Persistence (Moon / Sun Icon Toggle)
+      const MOON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+      const SUN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+
+      function applyTheme(theme) {
+        document.documentElement.setAttribute("data-theme", theme);
+        localStorage.setItem("zerotoken_theme", theme);
+        const btn = $("themeToggleBtn");
+        const isDark = theme === "dark";
+        btn.innerHTML = isDark ? SUN_SVG : MOON_SVG;
+        btn.title = isDark ? "Switch to Light Mode" : "Switch to Dark Mode";
+        btn.setAttribute("aria-label", btn.title);
+      }
+
+      applyTheme(localStorage.getItem("zerotoken_theme") === "dark" ? "dark" : "light");
+      $("themeToggleBtn").addEventListener("click", () => {
+        const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        applyTheme(next);
+      });
+
+      // In-Page Modal
+      function openConfirmModal({ title, bodyHtml, confirmLabel, danger, onConfirm }) {
+        $("confirmModalTitle").textContent = title;
+        $("confirmModalBody").innerHTML = bodyHtml;
+        const confirmBtn = $("confirmModalConfirm");
+        confirmBtn.textContent = confirmLabel || "Confirm";
+        confirmBtn.className = danger ? "btn btn-danger" : "btn btn-primary";
+        state.modalCallback = onConfirm;
+        $("confirmModal").classList.add("open");
+      }
+
+      function closeConfirmModal() {
+        $("confirmModal").classList.remove("open");
+        state.modalCallback = null;
+      }
+
+      $("confirmModalCancel").addEventListener("click", closeConfirmModal);
+      $("confirmModal").addEventListener("click", (e) => {
+        if (e.target === $("confirmModal")) closeConfirmModal();
+      });
+      $("confirmModalConfirm").addEventListener("click", async () => {
+        const cb = state.modalCallback;
+        closeConfirmModal();
+        if (cb) await cb();
+      });
+
+      function setSidebarOpen(open) {
+        $("sidebar").classList.toggle("open", open);
+        $("sidebarBackdrop").classList.toggle("open", open);
+      }
+
+      // Navigation
+      function switchView(viewName) {
+        document.querySelectorAll(".nav-item").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.view === viewName);
+        });
+        document.querySelectorAll(".view").forEach((sec) => {
+          sec.classList.toggle("active", sec.id === `view-${viewName}`);
+        });
+        setSidebarOpen(false);
+
+        if (viewName === "history") loadHistory();
+        else if (viewName === "bench") initBenchView();
+        else if (viewName === "stats") loadStats();
+        else if (viewName === "models") loadModels();
+        else if (viewName === "config") loadConfigView();
+      }
+
+      document.querySelectorAll(".nav-item").forEach((btn) => {
+        btn.addEventListener("click", () => switchView(btn.dataset.view));
+      });
+      $("mobileMenuBtn").addEventListener("click", () => {
+        setSidebarOpen(!$("sidebar").classList.contains("open"));
+      });
+      $("sidebarBackdrop").addEventListener("click", () => setSidebarOpen(false));
+
+      // Top Bar & Meta
+      async function loadMeta() {
+        try {
+          const meta = await apiFetch("/api/meta");
+          state.meta = meta;
+          $("topVersion").textContent = `v${meta.version}`;
+          $("topRepoPath").textContent = meta.repo_path;
+          $("topRepoPath").title = meta.repo_path;
+          $("sidebarConfigLabel").textContent = `config: ${meta.config_path}`;
+
+          const gitPill = $("topGitPill");
+          if (meta.dirty_count > 0) {
+            gitPill.className = "pill pill-amber tabular";
+            gitPill.innerHTML = `<span class="dot"></span>${meta.dirty_count} dirty`;
+          } else {
+            gitPill.className = "pill pill-green";
+            gitPill.innerHTML = `<span class="dot"></span>Git clean`;
+          }
+
+          const ollamaPill = $("topOllamaPill");
+          if (meta.ollama && meta.ollama.reachable) {
+            ollamaPill.className = "pill pill-green tabular";
+            ollamaPill.innerHTML = `<span class="dot"></span>Ollama (${meta.ollama.model_count})`;
+          } else {
+            ollamaPill.className = "pill pill-red";
+            ollamaPill.innerHTML = `<span class="dot"></span>Ollama offline`;
+          }
+
+          const sups = meta.supervisors || [];
+          const supText = sups.length
+            ? sups.map((s) => (s.model ? `${s.name}:${s.model}` : s.name)).join(", ")
+            : "none";
+          $("topSupervisorPill").textContent = `Supervisor: ${supText}`;
+          $("topSupervisorPill").title = `Enabled Supervisor CLIs: ${supText}`;
+
+          // Dirty banner on Run view
+          if (meta.dirty_count > 0 && !$("flagDryRun").checked) {
+            $("runDirtyBanner").classList.remove("hidden");
+            $("runDirtyTitle").textContent = `Warning: Dirty Working Tree (${meta.dirty_count} uncommitted change(s))`;
+            const preview = meta.dirty_files.slice(0, 5).join("\n");
+            const extra = meta.dirty_count > 5 ? `\n... (+${meta.dirty_count - 5} more)` : "";
+            $("runDirtyDetail").textContent = `${preview}${extra}`;
+          } else {
+            $("runDirtyBanner").classList.add("hidden");
+          }
+
+          // Config dropdown on Run view
+          const sel = $("runConfigSelect");
+          const prevVal = sel.value;
+          const opts = [`<option value="">Active default (${escapeHtml(meta.config_path)})</option>`];
+          (meta.available_configs || []).forEach((p) => {
+            opts.push(`<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`);
+          });
+          sel.innerHTML = opts.join("");
+          if (prevVal) sel.value = prevVal;
+        } catch (_err) {
+          $("topGitPill").textContent = "Meta error";
+        }
+      }
+
+      $("refreshMetaBtn").addEventListener("click", loadMeta);
+
+      // -------------------------------------------------------------------
+      // 1. RUN TASK
+      // -------------------------------------------------------------------
+      function updateRunCliPreview() {
+        const task = ($("runTaskInput").value || "").trim() || "<task>";
+        const escapedTask = task.replace(/"/g, '\\"');
+        const parts = ["zt", "run", `"${escapedTask}"`];
+        if (state.runTier !== "auto") parts.push("--tier", state.runTier);
+        if ($("flagDryRun").checked) parts.push("--dry-run");
+        if ($("flagReview").checked) parts.push("--review");
+        if ($("flagNoReview").checked) parts.push("--no-review");
+        if ($("flagReusePlan").checked) parts.push("--reuse-plan");
+        if ($("flagFallbackLocal").checked) parts.push("--fallback-local");
+        const cfgVal = $("runConfigSelect").value;
+        if (cfgVal) parts.push("--config", cfgVal);
+        const mdVal = ($("runMarkdownInput").value || "").trim();
+        if (mdVal) parts.push("--markdown", mdVal);
+        $("runCliPreview").textContent = parts.join(" ");
+
+        const showDryNotice =
+          $("flagDryRun").checked &&
+          state.runTier !== "1" &&
+          !$("flagReusePlan").checked;
+        $("runDryNoticeBanner").classList.toggle("hidden", !showDryNotice);
+
+        if (state.meta && state.meta.dirty_count > 0 && !$("flagDryRun").checked) {
+          $("runDirtyBanner").classList.remove("hidden");
+        } else {
+          $("runDirtyBanner").classList.add("hidden");
+        }
+      }
+
+      document.querySelectorAll("#runTierGroup .seg-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#runTierGroup .seg-btn").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          state.runTier = btn.dataset.tier;
+          updateRunCliPreview();
+        });
+      });
+
+      $("flagReview").addEventListener("change", () => {
+        if ($("flagReview").checked) $("flagNoReview").checked = false;
+        updateRunCliPreview();
+      });
+      $("flagNoReview").addEventListener("change", () => {
+        if ($("flagNoReview").checked) $("flagReview").checked = false;
+        updateRunCliPreview();
+      });
+
+      ["runTaskInput", "runConfigSelect", "runMarkdownInput", "flagDryRun", "flagReusePlan", "flagFallbackLocal"]
+        .forEach((id) => {
+          $(id).addEventListener("input", updateRunCliPreview);
+          $(id).addEventListener("change", updateRunCliPreview);
+        });
+
+      $("copyRunCliBtn").addEventListener("click", () => copyText($("runCliPreview").textContent, $("copyRunCliBtn")));
+
+      function switchRunTab(tab) {
+        document.querySelectorAll("[data-run-tab]").forEach((b) => b.classList.toggle("active", b.dataset.runTab === tab));
+        ["trace", "diff", "verifier", "review"].forEach((t) => {
+          $(`runTab-${t}`).classList.toggle("hidden", t !== tab);
+        });
+      }
+
+      document.querySelectorAll("[data-run-tab]").forEach((btn) => {
+        btn.addEventListener("click", () => switchRunTab(btn.dataset.runTab));
+      });
+
+      function renderRunResult(data) {
+        state.lastRunData = data;
+        $("runResultContainer").classList.remove("hidden");
+        $("runConflictBanner").classList.toggle("hidden", data.exit_code !== 3);
+
+        if (data.error_message && data.exit_code !== 3) {
+          $("runErrorBanner").classList.remove("hidden");
+          $("runErrorDetail").textContent = data.error_message;
+        } else {
+          $("runErrorBanner").classList.add("hidden");
+        }
+
+        const statusPillClass =
+          data.status === "passed" ? "pill-green" :
+          data.status === "conflict" ? "pill-amber" :
+          data.status === "dry_run" ? "pill-blue" : "pill-red";
+
+        $("runKpiGrid").innerHTML = `
+          <div class="kpi-card">
+            <div class="kpi-label">Outcome</div>
+            <div class="kpi-value"><span class="pill ${statusPillClass}">${escapeHtml(formatStatusLabel(data.status))} (exit ${data.exit_code})</span></div>
+            <div class="kpi-sub mono">${escapeHtml(data.run_id)}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Tier &amp; Duration</div>
+            <div class="kpi-value">T${data.tier} <span style="font-size:13px;font-weight:500;color:var(--ink-secondary);">${Number(data.duration_sec).toFixed(2)}s</span></div>
+            <div class="kpi-sub">${escapeHtml(formatTierName(data.tier) || data.tier_name || "")}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Local Execution</div>
+            <div class="kpi-value">${data.local_calls} <span style="font-size:13px;font-weight:500;color:var(--ink-secondary);">calls</span></div>
+            <div class="kpi-sub tabular">${data.local_tokens} tokens</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Cloud Supervisor</div>
+            <div class="kpi-value">${data.cloud_calls} <span style="font-size:13px;font-weight:500;color:var(--ink-secondary);">calls</span></div>
+            <div class="kpi-sub tabular">${data.cloud_tokens} tok (${escapeHtml(formatTokenSource(data.token_source))})</div>
+          </div>
+        `;
+
+        // Tab 1: Execution Trace
+        const stages = data.stages || {};
+        const gate = stages.complexity_gate || {};
+        const council = stages.council;
+        const plan = stages.plan || {};
+        const subtasks = stages.subtasks || [];
+        const escalations = stages.escalations || [];
+
+        let traceHtml = `
+          <div class="card" style="margin-bottom: 10px;">
+            <div class="card-header"><h3 class="card-title">1. Complexity Gate</h3><span class="pill">T${gate.tier || data.tier} (${Number(gate.confidence || 0).toFixed(2)})</span></div>
+            <div>${escapeHtml(gate.rationale || "-")}</div>
+            <div class="field-hint mono">Candidate files: ${escapeHtml((gate.candidate_files || []).join(", ") || "none")}</div>
+          </div>
+        `;
+
+        if (council) {
+          traceHtml += `
+            <div class="card" style="margin-bottom: 10px;">
+              <div class="card-header"><h3 class="card-title">2. Supervisor Council</h3><span class="pill">${escapeHtml(formatCouncilMode(council.mode))}</span></div>
+              <div>Architect: <span class="mono">${escapeHtml(council.architect_cli || "-")}</span> | Critic: <span class="mono">${escapeHtml(council.critic_cli || "-")}</span> | Rounds: ${council.rounds_completed} | Converged: ${council.converged ? "Yes" : "No"}</div>
+              ${council.plan_cache_path ? `<div class="field-hint mono">Plan cache: ${escapeHtml(council.plan_cache_path)}</div>` : ""}
+            </div>
+          `;
+        }
+
+        if (data.dry_run && (plan.subtasks || []).length) {
+          traceHtml += `
+            <div class="table-wrap" style="margin-bottom: 10px;">
+              <table>
+                <thead><tr><th>ID</th><th>Model</th><th>Capability</th><th>Target Files</th><th>Depends On</th></tr></thead>
+                <tbody>
+                  ${plan.subtasks.map((st) => `
+                    <tr>
+                      <td class="mono">${escapeHtml(st.id)}</td>
+                      <td class="mono">${escapeHtml(st.assigned_model || "-")}</td>
+                      <td><span class="pill">${escapeHtml(st.capability)}</span></td>
+                      <td class="mono">${escapeHtml((st.target_files || []).join(", ") || "(planned)")}</td>
+                      <td class="mono">${escapeHtml((st.depends_on || []).join(", ") || "-")}</td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          `;
+        }
+
+        if (subtasks.length) {
+          traceHtml += `
+            <div class="table-wrap" style="margin-bottom: 10px;">
+              <table>
+                <thead><tr><th>SubTask</th><th>Model</th><th>Result</th><th class="text-right">Attempts</th><th>Escalated</th><th class="text-right">Tokens</th><th>Files / Error</th></tr></thead>
+                <tbody>
+                  ${subtasks.map((s) => `
+                    <tr>
+                      <td class="mono">${escapeHtml(s.subtask_id)}</td>
+                      <td class="mono">${escapeHtml(s.assigned_model)}</td>
+                      <td><span class="pill ${s.passed ? "pill-green" : "pill-red"}">${s.passed ? "PASS" : "FAIL"}</span></td>
+                      <td class="text-right tabular">${s.attempts}</td>
+                      <td>${s.escalated ? "yes" : "no"}</td>
+                      <td class="text-right tabular">${s.tokens}</td>
+                      <td class="mono">${escapeHtml(s.last_error || [...(s.modified_files || []), ...(s.created_files || [])].join(", ") || "ok")}</td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          `;
+        }
+
+        if (escalations.length) {
+          traceHtml += `
+            <div class="card">
+              <div class="card-header"><h3 class="card-title">Cloud Escalations</h3></div>
+              ${escalations.map((e) => `
+                <div style="margin-bottom:6px;">
+                  <span class="mono">${escapeHtml(e.subtask_id)}</span> via <span class="mono">${escapeHtml(e.cli_name)}</span>:
+                  <span class="pill ${e.passed ? "pill-green" : "pill-red"}">${e.passed ? "resolved" : "failed"}</span>
+                  — ${escapeHtml(e.diagnosis || e.error || "-")}
+                </div>
+              `).join("")}
+            </div>
+          `;
+        }
+        $("runTab-trace").innerHTML = traceHtml;
+
+        // Tab 2: SafePatcher Diff
+        const diffs = data.diffs || [];
+        if (!diffs.length) {
+          $("runTab-diff").innerHTML = `<div class="empty-state">No file diffs recorded for this run.</div>`;
+        } else {
+          $("runTab-diff").innerHTML = diffs.map((f) => {
+            const hunksHtml = (f.hunks || []).map((h) => {
+              const rows = (h.lines || []).map((ln) => {
+                const cls = ln.type === "add" ? "diff-row-add" : (ln.type === "del" ? "diff-row-del" : "");
+                const sign = ln.type === "add" ? "+" : (ln.type === "del" ? "-" : " ");
+                return `<tr class="${cls}"><td class="diff-ln">${ln.old_line ?? ""}</td><td class="diff-ln">${ln.new_line ?? ""}</td><td class="diff-code">${escapeHtml(sign + ln.content)}</td></tr>`;
+              }).join("");
+              return `<tr class="diff-row-hunk"><td class="diff-ln"></td><td class="diff-ln"></td><td class="diff-code">${escapeHtml(h.header)}</td></tr>${rows}`;
+            }).join("");
+            return `
+              <div class="diff-file">
+                <div class="diff-file-head">
+                  <span>${escapeHtml(f.file_path)} <span class="pill">${escapeHtml(f.status)}</span></span>
+                  <span><span style="color:var(--green);">+${f.additions}</span> <span style="color:var(--red);">-${f.deletions}</span></span>
+                </div>
+                <div style="overflow-x:auto;">
+                  <table class="diff-table"><tbody>${hunksHtml || `<tr><td class="diff-code" style="padding:8px;">${escapeHtml(f.unified_diff || "No line changes")}</td></tr>`}</tbody></table>
+                </div>
+              </div>
+            `;
+          }).join("");
+        }
+
+        // Tab 3: Verifier Gate
+        const verifs = data.verifier_output || [];
+        if (!verifs.length) {
+          $("runTab-verifier").innerHTML = `<div class="empty-state">No verifier gate outputs recorded for this run.</div>`;
+        } else {
+          $("runTab-verifier").innerHTML = verifs.map((v) => `
+            <div class="card" style="margin-bottom: 10px;">
+              <div class="card-header">
+                <h3 class="card-title mono">${escapeHtml(v.subtask_id)} (${v.source === "review_fix" ? "Review Fix" : "Subtask Gate"})</h3>
+                <div class="row-actions">
+                  <span class="pill ${v.syntax_ok ? "pill-green" : "pill-red"}">Syntax: ${v.syntax_ok ? "Pass" : "Fail"}</span>
+                  <span class="pill ${v.lint_ok ? "pill-green" : "pill-red"}">Lint: ${v.lint_ok ? "Pass" : "Fail"}</span>
+                  <span class="pill ${v.tests_ok ? "pill-green" : "pill-red"}">Tests: ${v.tests_ok ? "Pass" : "Fail"}</span>
+                  <span class="pill tabular">${Number(v.duration_sec).toFixed(2)}s</span>
+                </div>
+              </div>
+              ${v.error_summary ? `<div style="margin-bottom:8px;color:var(--red);">${escapeHtml(v.error_summary)}</div>` : ""}
+              <pre class="code-block">${escapeHtml(v.raw_output_tail || "(no raw output)")}</pre>
+            </div>
+          `).join("");
+        }
+
+        // Tab 4: Evidence Review
+        const rev = data.review;
+        if (!rev) {
+          $("runTab-review").innerHTML = `<div class="empty-state">No evidence review was executed for this run.</div>`;
+        } else {
+          let revHtml = `
+            <div class="card" style="margin-bottom: 10px;">
+              <div class="card-header">
+                <h3 class="card-title">Review Outcome</h3>
+                <span class="pill ${rev.status === "approved" || rev.status === "approved_after_fixes" ? "pill-green" : (rev.status === "conflict" ? "pill-amber" : "")}">${escapeHtml(rev.status)}</span>
+              </div>
+              <div>Reviewer CLI: <span class="mono">${escapeHtml(rev.reviewer_cli || "-")}</span> | Rounds: ${(rev.rounds || []).length}${rev.skip_reason ? ` | Reason: ${escapeHtml(rev.skip_reason)}` : ""}</div>
+            </div>
+          `;
+          if ((rev.conflicts || []).length) {
+            revHtml += `
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Issue</th><th>Supervisor (ReviewIssue)</th><th>Local Worker (EvidenceRebuttal)</th></tr></thead>
+                  <tbody>
+                    ${rev.conflicts.map((c) => `
+                      <tr>
+                        <td class="mono">R${c.round} #${c.issue_index}</td>
+                        <td>
+                          <div class="mono"><strong>${escapeHtml(c.issue.file_path)}${c.issue.line_hint ? ":" + escapeHtml(c.issue.line_hint) : ""}</strong> (${escapeHtml(c.issue.severity)})</div>
+                          <div>${escapeHtml(c.issue.problem)}</div>
+                          <div class="field-hint">Suggested: ${escapeHtml(c.issue.suggested_fix)}</div>
+                        </td>
+                        <td>
+                          <div><span class="pill">${escapeHtml(c.verdict)}</span></div>
+                          ${c.rebuttal ? `<div class="mono" style="margin-top:4px;">${escapeHtml(c.rebuttal.evidence_quote)}</div><div>${escapeHtml(c.rebuttal.explanation)}</div>` : ""}
+                          ${c.rejection_reason ? `<div class="field-hint">${escapeHtml(c.rejection_reason)}</div>` : ""}
+                        </td>
+                      </tr>
+                    `).join("")}
+                  </tbody>
+                </table>
+              </div>
+            `;
+          }
+          $("runTab-review").innerHTML = revHtml;
+        }
+      }
+
+      $("executeRunBtn").addEventListener("click", async () => {
+        const task = ($("runTaskInput").value || "").trim();
+        if (!task) {
+          $("runResultContainer").classList.remove("hidden");
+          $("runErrorBanner").classList.remove("hidden");
+          $("runErrorDetail").textContent = "Please enter a task description before running.";
+          return;
+        }
+        const btn = $("executeRunBtn");
+        btn.disabled = true;
+        btn.textContent = "Running...";
+        try {
+          const payload = {
+            task,
+            tier: state.runTier,
+            dry_run: $("flagDryRun").checked,
+            review: $("flagReview").checked,
+            no_review: $("flagNoReview").checked,
+            reuse_plan: $("flagReusePlan").checked,
+            fallback_local: $("flagFallbackLocal").checked,
+            config_path: $("runConfigSelect").value || null,
+            markdown_export: ($("runMarkdownInput").value || "").trim() || null,
+          };
+          const data = await apiFetch("/api/run", { method: "POST", body: JSON.stringify(payload) });
+          renderRunResult(data);
+          loadMeta();
+        } catch (err) {
+          $("runResultContainer").classList.remove("hidden");
+          $("runErrorBanner").classList.remove("hidden");
+          $("runErrorDetail").textContent = err.message;
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Run Task";
+        }
+      });
+
+      $("goToRollbackBtn").addEventListener("click", async () => {
+        const runId = state.lastRunData && state.lastRunData.run_id;
+        switchView("history");
+        if (runId) {
+          await loadHistory();
+          await inspectSnapshot(runId);
+        }
+      });
+
+      $("copyRunMdBtn").addEventListener("click", () => {
+        if (state.lastRunData) copyText(state.lastRunData.markdown || "", $("copyRunMdBtn"));
+      });
+      $("downloadRunMdBtn").addEventListener("click", () => {
+        if (state.lastRunData) {
+          downloadTextFile(`zerotoken_run_${state.lastRunData.run_id}.md`, state.lastRunData.markdown || "", "text/markdown");
+        }
+      });
+
+      // -------------------------------------------------------------------
+      // 2. HISTORY & ROLLBACK
+      // -------------------------------------------------------------------
+      function showHistoryAlert(kind, msg) {
+        const el = $("historyAlertBanner");
+        if (!msg) {
+          el.className = "banner hidden";
+          el.innerHTML = "";
+          return;
+        }
+        el.className = `banner banner-${kind}`;
+        el.innerHTML = `<div class="banner-body">${escapeHtml(msg)}</div>`;
+      }
+
+      async function loadHistory() {
+        const last = $("historyLastSelect").value || "20";
+        try {
+          const data = await apiFetch(`/api/runs?last=${encodeURIComponent(last)}`);
+          state.runsList = data.runs || [];
+          const tbody = $("historyRunsBody");
+          if (!state.runsList.length) {
+            tbody.innerHTML = `<tr><td colspan="7" class="empty-state">No finalized runs recorded yet. Execute a task from Run Task to populate run history and rollback snapshots.</td></tr>`;
+          } else {
+            tbody.innerHTML = state.runsList.map((r) => `
+              <tr class="clickable-row ${state.selectedRunId === r.run_id ? "selected-row" : ""}" data-run-id="${escapeHtml(r.run_id)}">
+                <td class="mono">${escapeHtml(r.run_id)}</td>
+                <td>T${r.tier}</td>
+                <td><span class="pill ${r.passed ? "pill-green" : "pill-red"}">${r.passed ? "PASS" : "FAIL"}</span></td>
+                <td><span class="pill ${r.review_outcome === "conflict" ? "pill-amber" : ""}">${escapeHtml(formatReviewLabel(r.review_outcome))}</span></td>
+                <td class="text-right tabular">${r.cloud_calls} / ${r.local_calls}</td>
+                <td class="text-right tabular">${Number(r.duration_sec).toFixed(2)}s</td>
+                <td>${r.has_snapshot ? `<span class="pill pill-blue">${r.snapshot_file_count} file(s)</span>` : `<span class="pill">None</span>`}</td>
+              </tr>
+            `).join("");
+
+            tbody.querySelectorAll("tr[data-run-id]").forEach((tr) => {
+              tr.addEventListener("click", () => inspectSnapshot(tr.dataset.runId));
+            });
+          }
+
+          const orphans = data.orphan_snapshots || [];
+          $("orphanSnapshotsCard").classList.toggle("hidden", orphans.length === 0);
+          if (orphans.length) {
+            $("orphanSnapshotsList").innerHTML = orphans.map((o) => `
+              <button type="button" class="btn btn-sm mono" data-orphan-id="${escapeHtml(o.run_id)}">${escapeHtml(o.run_id)} (${o.file_count})</button>
+            `).join("");
+            $("orphanSnapshotsList").querySelectorAll("button").forEach((b) => {
+              b.addEventListener("click", () => inspectSnapshot(b.dataset.orphanId));
+            });
+          }
+        } catch (err) {
+          showHistoryAlert("red", err.message);
+        }
+      }
+
+      async function inspectSnapshot(runId) {
+        state.selectedRunId = runId;
+        $("snapshotRunIdPill").textContent = runId;
+        document.querySelectorAll("#historyRunsBody tr[data-run-id]").forEach((tr) => {
+          tr.classList.toggle("selected-row", tr.dataset.runId === runId);
+        });
+
+        const body = $("snapshotDetailBody");
+        body.innerHTML = `<div class="empty-state">Checking on-disk SHA-256 hashes...</div>`;
+        try {
+          const snap = await apiFetch(`/api/snapshots/${encodeURIComponent(runId)}`);
+          state.selectedSnapshot = snap;
+          const filesRows = (snap.files || []).map((f) => {
+            const hashBadge = f.modified_on_disk
+              ? `<span class="pill pill-amber">Modified on disk</span>`
+              : (f.hash_tracked ? `<span class="pill pill-green">Hash match</span>` : `<span class="pill">Untracked</span>`);
+            return `
+              <tr>
+                <td class="mono">${escapeHtml(f.file_path)}</td>
+                <td><span class="pill">${escapeHtml(f.action)}</span></td>
+                <td>${hashBadge}</td>
+              </tr>
+            `;
+          }).join("");
+
+          body.innerHTML = `
+            <div class="field-hint mono" style="margin-bottom: 10px;">${escapeHtml(snap.snapshot_dir)}</div>
+            ${snap.any_modified_on_disk ? `
+              <div class="banner banner-amber">
+                <div class="banner-body">
+                  <div class="banner-title">On-Disk Drift Detected</div>
+                  <div>One or more files changed after this run completed. Rollback requires <code>--force</code> to overwrite post-run edits.</div>
+                </div>
+              </div>
+            ` : ""}
+            <div class="table-wrap" style="margin-bottom: 12px;">
+              <table>
+                <thead><tr><th>File</th><th>Action</th><th>Integrity</th></tr></thead>
+                <tbody>${filesRows || `<tr><td colspan="3" class="empty-state">Empty snapshot</td></tr>`}</tbody>
+              </table>
+            </div>
+            <div class="row-actions" style="justify-content: space-between;">
+              <label class="checkbox-label" title="Overwrite files modified on disk after this run (--force)"><input type="checkbox" id="rollbackForceCb"> Force Overwrite (replace modified files)</label>
+              <button type="button" class="btn btn-danger" id="triggerRollbackBtn">Restore Snapshot</button>
+            </div>
+          `;
+
+          $("triggerRollbackBtn").addEventListener("click", () => {
+            const force = $("rollbackForceCb").checked;
+            openConfirmModal({
+              title: `Restore Snapshot ${runId}?`,
+              bodyHtml: `This will restore ${(snap.files || []).length} file(s) from <code>${escapeHtml(snap.snapshot_dir)}</code>${force ? " with <strong>--force</strong> enabled (overwriting post-run disk edits)" : ""}.`,
+              confirmLabel: force ? "Force Restore" : "Restore Snapshot",
+              danger: true,
+              onConfirm: async () => {
+                try {
+                  const res = await apiFetch(`/api/rollback/${encodeURIComponent(runId)}`, {
+                    method: "POST",
+                    body: JSON.stringify({ force }),
+                  });
+                  showHistoryAlert("green", `Rollback complete for ${res.run_id}: restored ${(res.restored_files || []).length}, deleted ${(res.deleted_files || []).length}.`);
+                  await inspectSnapshot(runId);
+                  loadMeta();
+                } catch (err) {
+                  showHistoryAlert(err.status === 409 ? "amber" : "red", err.message);
+                }
+              },
+            });
+          });
+        } catch (err) {
+          body.innerHTML = `<div class="empty-state">${escapeHtml(err.message)}</div>`;
+        }
+      }
+
+      $("historyLastSelect").addEventListener("change", loadHistory);
+      $("refreshHistoryBtn").addEventListener("click", loadHistory);
+
+      // -------------------------------------------------------------------
+      // 3. BENCHMARKS
+      // -------------------------------------------------------------------
+      function getSelectedBenchModes() {
+        return Array.from(document.querySelectorAll(".bench-mode-cb:checked")).map((c) => c.value);
+      }
+
+      function renderBenchTasksTable() {
+        const tbody = $("benchTasksBody");
+        const filtered = state.benchTasks.filter((t) =>
+          state.benchTierFilter === "ALL" || String(t.expected_tier) === state.benchTierFilter
+        );
+        const hdrCb = $("benchHeaderToggleAll");
+        if (hdrCb) {
+          const allVisibleChecked = filtered.length > 0 && filtered.every((t) => state.benchSelectedIds.has(t.id));
+          hdrCb.checked = allVisibleChecked;
+        }
+        const sumEl = $("benchSelectionSummary");
+        if (sumEl) {
+          sumEl.textContent = `${state.benchSelectedIds.size} of ${state.benchTasks.length} selected`;
+        }
+        if (!filtered.length) {
+          tbody.innerHTML = `<tr><td colspan="5" class="empty-state">No benchmark tasks match filter.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = filtered.map((t) => {
+          const checked = state.benchSelectedIds.has(t.id) ? "checked" : "";
+          return `
+            <tr>
+              <td><input type="checkbox" class="bench-task-cb" value="${escapeHtml(t.id)}" ${checked}></td>
+              <td class="mono">${escapeHtml(t.id)}</td>
+              <td><span class="pill">T${t.expected_tier}</span></td>
+              <td>${escapeHtml(t.title)}</td>
+              <td class="mono nowrap">${escapeHtml(t.verification_cmd)}</td>
+            </tr>
+          `;
+        }).join("");
+
+        tbody.querySelectorAll(".bench-task-cb").forEach((cb) => {
+          cb.addEventListener("change", () => {
+            if (cb.checked) state.benchSelectedIds.add(cb.value);
+            else state.benchSelectedIds.delete(cb.value);
+            if (hdrCb) {
+              hdrCb.checked = filtered.length > 0 && filtered.every((t) => state.benchSelectedIds.has(t.id));
+            }
+            if (sumEl) {
+              sumEl.textContent = `${state.benchSelectedIds.size} of ${state.benchTasks.length} selected`;
+            }
+            updateBenchEstimateAndCli();
+          });
+        });
+      }
+
+      async function updateBenchEstimateAndCli() {
+        const modes = getSelectedBenchModes();
+        const tasks = Array.from(state.benchSelectedIds);
+        const repeats = Math.max(1, parseInt($("benchRepeatsInput").value || "1", 10) || 1);
+        const maxMin = $("benchMaxMinInput").value ? parseFloat($("benchMaxMinInput").value) : null;
+        const keepWork = $("benchKeepWorkdirs").checked;
+
+        const parts = ["zt", "bench", "--modes", modes.join(",") || "local"];
+        if (tasks.length && tasks.length < state.benchTasks.length) {
+          parts.push("--tasks", tasks.join(","));
+        }
+        if (repeats > 1) parts.push("--repeats", String(repeats));
+        if (maxMin && maxMin > 0) parts.push("--max-minutes", String(maxMin));
+        if (keepWork) parts.push("--keep-workdirs");
+        $("benchCliPreview").textContent = parts.join(" ");
+
+        if (!modes.length || !tasks.length) {
+          $("benchEstimateText").textContent = "Select at least 1 mode and 1 task to estimate cloud CLI calls.";
+          return;
+        }
+        try {
+          const est = await apiFetch("/api/bench/estimate", {
+            method: "POST",
+            body: JSON.stringify({ modes, tasks, repeats }),
+          });
+          const bd = Object.entries(est.breakdown || {}).map(([m, rng]) => `${m}: ${rng[0]}-${rng[1]}`).join(", ");
+          $("benchEstimateText").textContent = `Tasks: ${tasks.length} | Modes: ${modes.join(", ")} | Repeats: ${repeats} (${est.total_runs} runs) — Estimated Cloud CLI Calls: ${est.min_calls}–${est.max_calls} (${bd})`;
+        } catch (err) {
+          $("benchEstimateText").textContent = err.message;
+        }
+      }
+
+      function renderBenchReport(payload) {
+        if (!payload || !payload.found || !payload.report) {
+          $("benchReportSection").classList.add("hidden");
+          return;
+        }
+        state.benchLatest = payload;
+        const rpt = payload.report;
+        $("benchReportSection").classList.remove("hidden");
+        $("benchReportHeading").textContent = `Benchmark Report (${rpt.run_id})`;
+        $("benchReportMeta").textContent = `Suite: ${rpt.suite_name} | Modes: ${(rpt.modes || []).join(", ")} | Tasks: ${(rpt.task_ids || []).length} | Repeats: ${rpt.repeats}`;
+
+        $("benchModeSummaryBody").innerHTML = (rpt.mode_summaries || []).map((m) => `
+          <tr>
+            <td class="mono"><strong>${escapeHtml(m.mode)}</strong></td>
+            <td class="text-right tabular">${Number(m.pass_rate_pct).toFixed(1)}% (${m.passed_tasks}/${m.total_tasks})</td>
+            <td class="text-right tabular">${m.cloud_calls}</td>
+            <td class="text-right tabular">${m.est_cloud_tokens}</td>
+            <td class="text-right tabular">${m.cloud_tokens_per_solved !== null ? Number(m.cloud_tokens_per_solved).toFixed(1) : "N/A"}</td>
+            <td class="mono">${escapeHtml(formatTokenSource(m.token_source))}</td>
+            <td class="text-right tabular">${m.real_cloud_savings_pct !== null ? Number(m.real_cloud_savings_pct).toFixed(1) + "%" : "N/A"}</td>
+            <td class="text-right tabular">${m.local_tokens}</td>
+            <td class="text-right tabular">${Number(m.avg_latency_sec).toFixed(2)}s</td>
+            <td class="text-right tabular">${m.vram_swaps} / ${m.escalations}</td>
+          </tr>
+        `).join("");
+
+        const results = rpt.results || [];
+        $("benchTab-matrix").innerHTML = `
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Task ID</th><th>Exp</th><th>Routed</th><th>Mode</th><th>Rep</th>
+                  <th>Result</th><th class="text-right">Cloud</th><th class="text-right">Cloud Tok</th>
+                  <th class="text-right">Local Tok</th><th class="text-right">Latency</th><th>Error</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${results.map((r) => `
+                  <tr>
+                    <td class="mono">${escapeHtml(r.task_id)}</td>
+                    <td>T${r.expected_tier}</td>
+                    <td>${r.routed_tier ? "T" + r.routed_tier : "-"}</td>
+                    <td class="mono">${escapeHtml(r.mode)}</td>
+                    <td class="tabular">${r.repeat}</td>
+                    <td><span class="pill ${r.passed ? "pill-green" : "pill-red"}">${r.passed ? "PASS" : "FAIL"}</span></td>
+                    <td class="text-right tabular">${r.cloud_calls}</td>
+                    <td class="text-right tabular">${r.est_cloud_tokens}</td>
+                    <td class="text-right tabular">${r.local_tokens}</td>
+                    <td class="text-right tabular">${Number(r.duration_sec).toFixed(2)}s</td>
+                    <td class="mono">${escapeHtml((r.error || "").slice(0, 100) || "-")}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        `;
+
+        const failed = results.filter((r) => !r.passed);
+        $("benchTab-failures").innerHTML = failed.length
+          ? failed.map((r) => {
+              const cleanedErr = (r.error || "").trim();
+              const displayErr = (!cleanedErr || cleanedErr.endsWith(":"))
+                ? (cleanedErr ? `${cleanedErr} (no additional error output recorded)` : "(no error output recorded)")
+                : cleanedErr;
+              return `
+                <div class="card" style="margin-bottom: 10px;">
+                  <div class="card-header">
+                    <h3 class="card-title mono">${escapeHtml(r.task_id)} (${escapeHtml(r.mode)}, repeat ${r.repeat})</h3>
+                    ${r.orchestrator_passed && !r.ground_truth_passed ? `<span class="pill pill-amber">Oracle Mismatch</span>` : `<span class="pill pill-red">Failed</span>`}
+                  </div>
+                  <pre class="code-block">${escapeHtml(displayErr)}</pre>
+                </div>
+              `;
+            }).join("")
+          : `<div class="empty-state">All executed tasks passed.</div>`;
+      }
+
+      async function pollBenchStatus() {
+        try {
+          const st = await apiFetch("/api/bench/status");
+          if (st.status === "idle") {
+            $("benchJobBanner").classList.add("hidden");
+            return;
+          }
+          $("benchJobBanner").classList.remove("hidden");
+          $("benchJobPill").textContent = st.status;
+          $("benchJobPill").className = `pill ${st.status === "completed" ? "pill-green" : (st.status === "failed" ? "pill-red" : "pill-blue")}`;
+          $("benchJobDetail").textContent = st.status === "failed"
+            ? (st.error || "Benchmark failed")
+            : `Job ${st.job_id}: ${st.completed_runs} / ${st.total_runs} runs completed`;
+
+          if (st.status === "completed") {
+            clearInterval(state.benchPollTimer);
+            state.benchPollTimer = null;
+            $("startBenchBtn").disabled = false;
+            renderBenchReport({ found: true, report: st.report, markdown: st.markdown, csv: st.csv });
+          } else if (st.status === "failed") {
+            clearInterval(state.benchPollTimer);
+            state.benchPollTimer = null;
+            $("startBenchBtn").disabled = false;
+          }
+        } catch (_err) {
+          // ignore transient poll errors
+        }
+      }
+
+      async function initBenchView() {
+        if (!state.benchTasks.length) {
+          try {
+            const suite = await apiFetch("/api/bench/tasks");
+            state.benchTasks = suite.tasks || [];
+            state.benchTasks.forEach((t) => state.benchSelectedIds.add(t.id));
+            renderBenchTasksTable();
+            updateBenchEstimateAndCli();
+          } catch (err) {
+            $("benchTasksBody").innerHTML = `<tr><td colspan="5" class="empty-state">${escapeHtml(err.message)}</td></tr>`;
+          }
+        }
+        try {
+          const latest = await apiFetch("/api/bench/latest");
+          if (latest.found) renderBenchReport(latest);
+        } catch (_err) {}
+        pollBenchStatus();
+      }
+
+      document.querySelectorAll("#benchTierFilter .seg-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#benchTierFilter .seg-btn").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          state.benchTierFilter = btn.dataset.tier;
+          renderBenchTasksTable();
+        });
+      });
+
+      $("benchSelectVisibleBtn").addEventListener("click", () => {
+        state.benchTasks.forEach((t) => {
+          if (state.benchTierFilter === "ALL" || String(t.expected_tier) === state.benchTierFilter) {
+            state.benchSelectedIds.add(t.id);
+          }
+        });
+        renderBenchTasksTable();
+        updateBenchEstimateAndCli();
+      });
+
+      $("benchSelectTierOnlyBtn").addEventListener("click", () => {
+        state.benchSelectedIds.clear();
+        state.benchTasks.forEach((t) => {
+          if (state.benchTierFilter === "ALL" || String(t.expected_tier) === state.benchTierFilter) {
+            state.benchSelectedIds.add(t.id);
+          }
+        });
+        renderBenchTasksTable();
+        updateBenchEstimateAndCli();
+      });
+
+      $("benchSelectNoneBtn").addEventListener("click", () => {
+        state.benchSelectedIds.clear();
+        renderBenchTasksTable();
+        updateBenchEstimateAndCli();
+      });
+
+      $("benchHeaderToggleAll").addEventListener("change", () => {
+        const checked = $("benchHeaderToggleAll").checked;
+        state.benchTasks.forEach((t) => {
+          if (state.benchTierFilter === "ALL" || String(t.expected_tier) === state.benchTierFilter) {
+            if (checked) state.benchSelectedIds.add(t.id);
+            else state.benchSelectedIds.delete(t.id);
+          }
+        });
+        renderBenchTasksTable();
+        updateBenchEstimateAndCli();
+      });
+
+      document.querySelectorAll(".bench-mode-cb").forEach((cb) => cb.addEventListener("change", updateBenchEstimateAndCli));
+      ["benchRepeatsInput", "benchMaxMinInput", "benchKeepWorkdirs"].forEach((id) => {
+        $(id).addEventListener("input", updateBenchEstimateAndCli);
+        $(id).addEventListener("change", updateBenchEstimateAndCli);
+      });
+      $("copyBenchCliBtn").addEventListener("click", () => copyText($("benchCliPreview").textContent, $("copyBenchCliBtn")));
+      $("refreshBenchLatestBtn").addEventListener("click", initBenchView);
+
+      document.querySelectorAll("[data-bench-tab]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("[data-bench-tab]").forEach((b) => b.classList.toggle("active", b.dataset.benchTab === btn.dataset.benchTab));
+          $("benchTab-matrix").classList.toggle("hidden", btn.dataset.benchTab !== "matrix");
+          $("benchTab-failures").classList.toggle("hidden", btn.dataset.benchTab !== "failures");
+        });
+      });
+
+      $("startBenchBtn").addEventListener("click", async () => {
+        const modes = getSelectedBenchModes();
+        const tasks = Array.from(state.benchSelectedIds);
+        const repeats = Math.max(1, parseInt($("benchRepeatsInput").value || "1", 10) || 1);
+        const maxMin = $("benchMaxMinInput").value ? parseFloat($("benchMaxMinInput").value) : null;
+        const keepWork = $("benchKeepWorkdirs").checked;
+        if (!modes.length || !tasks.length) return;
+
+        $("startBenchBtn").disabled = true;
+        try {
+          await apiFetch("/api/bench/run", {
+            method: "POST",
+            body: JSON.stringify({
+              modes,
+              tasks,
+              repeats,
+              max_minutes: maxMin,
+              keep_workdirs: keepWork,
+            }),
+          });
+          await pollBenchStatus();
+          if (state.benchPollTimer) clearInterval(state.benchPollTimer);
+          state.benchPollTimer = setInterval(pollBenchStatus, 1500);
+        } catch (err) {
+          $("startBenchBtn").disabled = false;
+          $("benchJobBanner").classList.remove("hidden");
+          $("benchJobPill").textContent = "error";
+          $("benchJobPill").className = "pill pill-red";
+          $("benchJobDetail").textContent = err.message;
+        }
+      });
+
+      $("downloadBenchCsvBtn").addEventListener("click", () => {
+        if (state.benchLatest && state.benchLatest.csv) {
+          downloadTextFile(`benchmark_${state.benchLatest.report.run_id}.csv`, state.benchLatest.csv, "text/csv");
+        }
+      });
+      $("downloadBenchMdBtn").addEventListener("click", () => {
+        if (state.benchLatest && state.benchLatest.markdown) {
+          downloadTextFile(`benchmark_${state.benchLatest.report.run_id}.md`, state.benchLatest.markdown, "text/markdown");
+        }
+      });
+
+      // -------------------------------------------------------------------
+      // 4. TELEMETRY & STATS
+      // -------------------------------------------------------------------
+      async function loadStats() {
+        const last = $("statsLastSelect").value || "10";
+        try {
+          const data = await apiFetch(`/api/stats?last=${encodeURIComponent(last)}`);
+          state.statsData = data;
+          const agg = data.aggregate || {};
+          $("statsKpiGrid").innerHTML = `
+            <div class="kpi-card"><div class="kpi-label">Total Runs</div><div class="kpi-value">${agg.total_runs ?? 0}</div><div class="kpi-sub">${agg.passed_runs ?? 0} passed</div></div>
+            <div class="kpi-card"><div class="kpi-label">Avg Cloud Savings</div><div class="kpi-value">${Number(agg.avg_cloud_savings_pct ?? 0).toFixed(1)}%</div><div class="kpi-sub">across local &amp; hybrid runs</div></div>
+            <div class="kpi-card"><div class="kpi-label">Cloud vs Local Calls</div><div class="kpi-value">${agg.total_cloud_calls ?? 0} / ${agg.total_local_calls ?? 0}</div><div class="kpi-sub">${agg.total_escalations ?? 0} escalation(s)</div></div>
+            <div class="kpi-card"><div class="kpi-label">VRAM Swaps &amp; Conflicts</div><div class="kpi-value">${agg.total_vram_swaps ?? 0} / ${agg.review_conflicts ?? 0}</div><div class="kpi-sub">${agg.total_trajectories ?? 0} trajectories exported</div></div>
+          `;
+
+          const runs = data.recent_runs || [];
+          $("statsRunsBody").innerHTML = runs.length
+            ? runs.map((r) => `
+                <tr>
+                  <td class="mono">${escapeHtml(r.run_id)}</td>
+                  <td>T${r.tier}</td>
+                  <td><span class="pill ${r.passed ? "pill-green" : "pill-red"}">${r.passed ? "PASS" : "FAIL"}</span></td>
+                  <td><span class="pill ${r.review_outcome === "conflict" ? "pill-amber" : ""}">${escapeHtml(formatReviewLabel(r.review_outcome))}</span></td>
+                  <td class="text-right tabular">${r.cloud_calls}</td>
+                  <td class="text-right tabular">${r.local_calls}</td>
+                  <td class="text-right tabular">${r.est_cloud_tokens}</td>
+                  <td class="text-right tabular">${r.local_tokens}</td>
+                  <td class="text-right tabular">${Number(r.est_cloud_savings_pct).toFixed(1)}%</td>
+                  <td class="text-right tabular">${Number(r.duration_sec).toFixed(2)}s</td>
+                </tr>
+              `).join("")
+            : `<tr><td colspan="10" class="empty-state">No telemetry runs recorded yet.</td></tr>`;
+        } catch (err) {
+          $("statsRunsBody").innerHTML = `<tr><td colspan="10" class="empty-state">${escapeHtml(err.message)}</td></tr>`;
+        }
+      }
+
+      $("statsLastSelect").addEventListener("change", loadStats);
+      $("refreshStatsBtn").addEventListener("click", loadStats);
+      $("copyStatsMdBtn").addEventListener("click", () => {
+        if (state.statsData) copyText(state.statsData.markdown || "", $("copyStatsMdBtn"));
+      });
+      $("downloadStatsMdBtn").addEventListener("click", () => {
+        if (state.statsData) downloadTextFile("zerotoken_stats.md", state.statsData.markdown || "", "text/markdown");
+      });
+
+      // -------------------------------------------------------------------
+      // 5. LOCAL MODELS
+      // -------------------------------------------------------------------
+      async function loadModels() {
+        const banner = $("modelsHealthBanner");
+        try {
+          const data = await apiFetch("/api/models");
+          const h = data.health || {};
+          banner.className = `banner ${h.server_reachable ? "banner-green" : "banner-amber"}`;
+          banner.innerHTML = `
+            <div class="banner-body">
+              <div class="banner-title">${h.server_reachable ? "Ollama Reachable" : "Ollama Offline"}</div>
+              <div class="mono">${escapeHtml(h.base_url || "")}${h.error ? " — " + escapeHtml(h.error) : ""}</div>
+            </div>
+            <span class="pill ${h.server_reachable ? "pill-green" : "pill-amber"}">${(data.models || []).length} model(s)</span>
+          `;
+
+          const models = data.models || [];
+          $("modelsTableBody").innerHTML = models.length
+            ? models.map((m) => {
+                const sizeGb = m.size_bytes ? (m.size_bytes / (1024 ** 3)).toFixed(2) : "-";
+                const caps = (m.capabilities || []).map((c) => `<span class="pill">${escapeHtml(c)}</span>`).join(" ");
+                return `
+                  <tr>
+                    <td class="mono"><strong>${escapeHtml(m.name)}</strong></td>
+                    <td class="mono">${escapeHtml(m.parameter_size || "-")}</td>
+                    <td class="mono">${escapeHtml(m.quantization_level || "-")}</td>
+                    <td class="text-right tabular">${sizeGb}</td>
+                    <td class="text-right tabular">${m.context_length || "-"}</td>
+                    <td><div class="row-actions">${caps}</div></td>
+                    <td>${m.is_fallback ? `<span class="pill pill-blue">single-model fallback</span>` : "-"}</td>
+                  </tr>
+                `;
+              }).join("")
+            : `<tr><td colspan="7" class="empty-state">No local chat-capable models discovered.</td></tr>`;
+
+          const emb = data.skipped_embedding || [];
+          const rem = data.skipped_remote || [];
+          $("modelsFilteredCard").classList.toggle("hidden", !emb.length && !rem.length);
+          if (emb.length || rem.length) {
+            const notes = [];
+            if (emb.length) notes.push(`Skipped embedding-only: ${emb.join(", ")}`);
+            if (rem.length) notes.push(`Skipped remote/cloud: ${rem.join(", ")}`);
+            $("modelsFilteredBody").textContent = notes.join(" | ");
+          }
+        } catch (err) {
+          banner.className = "banner banner-red";
+          banner.innerHTML = `<div class="banner-body">${escapeHtml(err.message)}</div>`;
+        }
+      }
+
+      $("refreshModelsBtn").addEventListener("click", loadModels);
+
+      // -------------------------------------------------------------------
+      // 6. SYSTEM DOCTOR
+      // -------------------------------------------------------------------
+      $("doctorDeepCb").addEventListener("change", () => {
+        $("doctorDeepWarning").classList.toggle("hidden", !$("doctorDeepCb").checked);
+      });
+
+      $("runDoctorBtn").addEventListener("click", async () => {
+        const strict = $("doctorStrictCb").checked;
+        const deep = $("doctorDeepCb").checked;
+        const btn = $("runDoctorBtn");
+        btn.disabled = true;
+        btn.textContent = "Running...";
+        try {
+          const data = await apiFetch(`/api/doctor?strict=${strict}&deep=${deep}`);
+          const ok = data.exit_code === 0 && data.all_required_passed;
+          const summaryText = ok
+            ? (data.has_warnings
+                ? "All required dependencies passed; some optional checks reported warnings."
+                : "All required and optional system checks passed.")
+            : "One or more required checks failed or are offline. Review the details below.";
+          $("doctorSummaryBanner").className = `banner ${ok ? "banner-green" : "banner-amber"}`;
+          $("doctorSummaryBanner").innerHTML = `
+            <div class="banner-body">
+              <div class="banner-title">${ok ? "Environment Ready" : "Attention Needed"}</div>
+              <div>${summaryText}</div>
+            </div>
+            <div class="row-actions">
+              <span class="pill ${data.strict_passed ? "pill-green" : "pill-amber"}">${data.strict_passed ? "Strict Passed" : "Strict Incomplete"}</span>
+              <span class="pill ${ok ? "pill-green" : "pill-amber"}">Exit ${data.exit_code}</span>
+            </div>
+          `;
+
+          const rems = [];
+          $("doctorTableBody").innerHTML = (data.items || []).map((item) => {
+            if (item.remediation) rems.push(`${item.name}: ${item.remediation}`);
+            const stCls = item.status === "pass" ? "pill-green" : (item.status === "warn" ? "pill-amber" : "pill-red");
+            return `
+              <tr>
+                <td>${escapeHtml(item.category)}</td>
+                <td><strong>${escapeHtml(item.name)}</strong></td>
+                <td><span class="pill ${stCls}">${escapeHtml(item.status.toUpperCase())}</span></td>
+                <td><span class="pill">${item.required ? "Required" : "Optional"}</span></td>
+                <td class="mono">${escapeHtml(item.detail)}</td>
+              </tr>
+            `;
+          }).join("");
+
+          $("doctorRemediationCard").classList.toggle("hidden", rems.length === 0);
+          $("doctorRemediationList").innerHTML = rems.map((r) => `<li style="margin-bottom:4px;">${escapeHtml(r)}</li>`).join("");
+        } catch (err) {
+          $("doctorSummaryBanner").className = "banner banner-red";
+          $("doctorSummaryBanner").innerHTML = `<div class="banner-body">${escapeHtml(err.message)}</div>`;
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Run Checks";
+        }
+      });
+
+      // -------------------------------------------------------------------
+      // 7. CONFIGURATION
+      // -------------------------------------------------------------------
+      function setConfigBanner(kind, title, detailHtml) {
+        const el = $("configStatusBanner");
+        if (!title) {
+          el.className = "banner hidden";
+          el.innerHTML = "";
+          return;
+        }
+        el.className = `banner banner-${kind}`;
+        el.innerHTML = `<div class="banner-body"><div class="banner-title">${escapeHtml(title)}</div><div>${detailHtml || ""}</div></div>`;
+      }
+
+      function renderSupervisorsTable(cfg) {
+        const list = cfg.supervisor_clis || [];
+        const tbody = $("cfgSupervisorsBody");
+        if (!list.length) {
+          tbody.innerHTML = `<tr><td colspan="6" class="empty-state">No Supervisor CLIs configured. Click "+ Add Supervisor" to register one, or run in Local-Only mode.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = list.map((cli, idx) => `
+          <tr>
+            <td><input type="checkbox" class="cfg-cli-enabled" data-idx="${idx}" ${cli.enabled ? "checked" : ""}></td>
+            <td class="mono"><strong>${escapeHtml(cli.name)}</strong></td>
+            <td class="mono">${escapeHtml(cli.adapter)}</td>
+            <td><input type="text" class="mono cfg-cli-model" data-idx="${idx}" value="${escapeHtml(cli.model || "")}" placeholder="CLI default"></td>
+            <td><input type="number" class="cfg-cli-timeout" data-idx="${idx}" value="${cli.timeout_sec}" min="1" style="max-width: 110px;"></td>
+            <td class="text-right"><button type="button" class="btn btn-sm btn-danger cfg-cli-remove" data-idx="${idx}">Remove</button></td>
+          </tr>
+        `).join("");
+
+        tbody.querySelectorAll(".cfg-cli-remove").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const idx = parseInt(btn.dataset.idx, 10);
+            const current = readConfigForm();
+            const removed = current.supervisor_clis.splice(idx, 1);
+            state.configObj = current;
+            renderSupervisorsTable(current);
+            setConfigBanner("amber", `Removed supervisor "${removed[0]?.name || ""}"`, "Click <strong>Validate &amp; Save</strong> to persist this change.");
+          });
+        });
+      }
+
+      function populateConfigForm(cfg) {
+        state.configObj = JSON.parse(JSON.stringify(cfg));
+        $("cfgOllamaUrl").value = cfg.ollama.base_url;
+        $("cfgOllamaReqTimeout").value = cfg.ollama.request_timeout_sec;
+        $("cfgOllamaChatTimeout").value = cfg.ollama.chat_timeout_sec;
+        $("cfgOllamaDefaultCtx").value = cfg.ollama.default_num_ctx;
+        $("cfgOllamaMaxCtx").value = cfg.ollama.max_num_ctx;
+        $("cfgOllamaHeadroom").value = cfg.ollama.output_headroom_tokens;
+
+        $("cfgMaxDebate").value = cfg.limits.max_debate_rounds;
+        $("cfgMaxRetries").value = cfg.limits.max_local_retries;
+        $("cfgMaxReview").value = cfg.limits.max_review_rounds;
+        $("cfgMaxSkeleton").value = cfg.context.max_skeleton_tokens;
+        $("cfgMaxSlice").value = cfg.context.max_slice_tokens;
+
+        $("cfgVerifierTimeout").value = cfg.verifier.command_timeout_sec;
+        $("cfgVerifierTail").value = cfg.verifier.max_output_tail_lines;
+        $("cfgRuffRules").value = cfg.verifier.ruff_blocking_rules;
+        $("cfgEnableRuff").checked = Boolean(cfg.verifier.enable_ruff);
+        $("cfgEnableMypy").checked = Boolean(cfg.verifier.enable_mypy);
+
+        $("cfgStateDir").value = cfg.telemetry.state_dir;
+        $("cfgExportTraj").checked = Boolean(cfg.telemetry.export_trajectories);
+        $("cfgRedactPayloads").checked = Boolean(cfg.telemetry.redact_outbound_payloads);
+
+        $("cfgRevTier3").checked = Boolean(cfg.review.tier3_enabled);
+        $("cfgRevTier2").checked = Boolean(cfg.review.tier2_enabled);
+        $("cfgRevMaxDiff").value = cfg.review.max_diff_lines;
+        $("cfgRevCtx").value = cfg.review.evidence_context_lines;
+        $("cfgRevMaxIssues").value = cfg.review.max_blocking_issues;
+
+        $("cfgEscEnabled").checked = Boolean(cfg.escalation.enabled);
+        $("cfgEscMaxDiff").value = cfg.escalation.max_diff_lines;
+        $("cfgEscMaxPerRun").value = cfg.escalation.max_per_run;
+
+        renderSupervisorsTable(cfg);
+      }
+
+      // Preset Profiles
+      document.querySelectorAll("[data-cfg-preset]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (!state.configObj) return;
+          const cfg = readConfigForm();
+          const preset = btn.dataset.cfgPreset;
+          let label = "";
+          if (preset === "balanced") {
+            label = "Balanced (Recommended)";
+            cfg.verifier.enable_ruff = true;
+            cfg.verifier.enable_mypy = false;
+            cfg.telemetry.redact_outbound_payloads = true;
+            cfg.telemetry.export_trajectories = true;
+            cfg.review.tier3_enabled = true;
+            cfg.review.tier2_enabled = false;
+            cfg.escalation.enabled = true;
+            cfg.escalation.max_per_run = 2;
+            cfg.limits.max_debate_rounds = 1;
+            cfg.limits.max_local_retries = 3;
+            cfg.limits.max_review_rounds = 2;
+          } else if (preset === "local_only") {
+            label = "Local-Only Privacy";
+            cfg.supervisor_clis = (cfg.supervisor_clis || []).map((c) => ({ ...c, enabled: false }));
+            cfg.verifier.enable_ruff = true;
+            cfg.telemetry.redact_outbound_payloads = true;
+            cfg.review.tier3_enabled = false;
+            cfg.review.tier2_enabled = false;
+            cfg.escalation.enabled = false;
+            cfg.limits.max_debate_rounds = 0;
+            cfg.limits.max_local_retries = 3;
+            cfg.limits.max_review_rounds = 0;
+          } else if (preset === "strict") {
+            label = "Strict Verification";
+            cfg.verifier.enable_ruff = true;
+            cfg.verifier.enable_mypy = true;
+            cfg.telemetry.redact_outbound_payloads = true;
+            cfg.telemetry.export_trajectories = true;
+            cfg.review.tier3_enabled = true;
+            cfg.review.tier2_enabled = true;
+            cfg.escalation.enabled = true;
+            cfg.limits.max_debate_rounds = 2;
+            cfg.limits.max_local_retries = 3;
+            cfg.limits.max_review_rounds = 2;
+          }
+          populateConfigForm(cfg);
+          setConfigBanner("blue", `Applied "${label}" preset`, "Review the updated settings and click <strong>Validate &amp; Save</strong> to write to disk.");
+        });
+      });
+
+      // Test Ollama Connection inline
+      $("testOllamaBtn").addEventListener("click", async () => {
+        const resEl = $("cfgOllamaTestResult");
+        resEl.classList.remove("hidden");
+        resEl.style.color = "var(--ink-secondary)";
+        resEl.textContent = "Checking local Ollama daemon...";
+        try {
+          const data = await apiFetch("/api/models");
+          if (data.health && data.health.server_reachable) {
+            resEl.style.color = "var(--green)";
+            resEl.textContent = `Connected — ${(data.models || []).length} local chat model(s) ready at ${data.health.base_url}.`;
+          } else {
+            resEl.style.color = "var(--amber)";
+            resEl.textContent = `Ollama daemon is offline (${data.health?.error || "unreachable"}). Start it with 'ollama serve'.`;
+          }
+        } catch (err) {
+          resEl.style.color = "var(--red)";
+          resEl.textContent = err.message;
+        }
+      });
+
+      // Add Supervisor Modal
+      const ADAPTER_CMD_TEMPLATES = {
+        gemini: ["gemini", "-p", "Follow the instructions from stdin and return ONLY valid JSON matching the schema.", "-o", "json", "--approval-mode", "plan"],
+        codex: ["codex", "exec", "-", "-s", "read-only", "--ephemeral", "--skip-git-repo-check", "--color", "never", "--output-schema", "{schema_file}", "-o", "{output_file}"],
+        generic: ["claude", "-p", "Follow the instructions from stdin and return ONLY valid JSON matching the schema.", "--output-format", "json"],
+        auto: ["my-cli", "--json"],
+      };
+
+      function openAddSupervisorModal() {
+        $("newCliName").value = "";
+        $("newCliAdapter").value = "generic";
+        $("newCliCommand").value = ADAPTER_CMD_TEMPLATES.generic.join("\n");
+        $("newCliModel").value = "";
+        $("newCliTimeout").value = "180";
+        $("newCliError").classList.add("hidden");
+        $("addSupervisorModal").classList.add("open");
+      }
+
+      function closeAddSupervisorModal() {
+        $("addSupervisorModal").classList.remove("open");
+      }
+
+      $("openAddSupervisorBtn").addEventListener("click", openAddSupervisorModal);
+      $("cancelAddSupervisorBtn").addEventListener("click", closeAddSupervisorModal);
+      $("addSupervisorModal").addEventListener("click", (e) => {
+        if (e.target === $("addSupervisorModal")) closeAddSupervisorModal();
+      });
+      $("newCliAdapter").addEventListener("change", () => {
+        const tmpl = ADAPTER_CMD_TEMPLATES[$("newCliAdapter").value] || ADAPTER_CMD_TEMPLATES.auto;
+        $("newCliCommand").value = tmpl.join("\n");
+      });
+      $("confirmAddSupervisorBtn").addEventListener("click", () => {
+        const name = $("newCliName").value.trim();
+        const adapter = $("newCliAdapter").value;
+        const rawCmd = $("newCliCommand").value.trim();
+        const model = $("newCliModel").value.trim() || null;
+        const timeout = parseInt($("newCliTimeout").value || "180", 10);
+        const errEl = $("newCliError");
+
+        if (!name) {
+          errEl.textContent = "Please provide a supervisor name (e.g. claude).";
+          errEl.classList.remove("hidden");
+          return;
+        }
+        const cmdArgs = rawCmd.includes("\n")
+          ? rawCmd.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
+          : rawCmd.split(/\s+/).filter(Boolean);
+        if (!cmdArgs.length) {
+          errEl.textContent = "Please provide at least one command argument.";
+          errEl.classList.remove("hidden");
+          return;
+        }
+
+        const current = readConfigForm();
+        current.supervisor_clis = current.supervisor_clis || [];
+        current.supervisor_clis.push({
+          name,
+          adapter,
+          command: cmdArgs,
+          model,
+          version_args: ["--version"],
+          probe_timeout_sec: 10.0,
+          timeout_sec: Math.max(1, timeout || 180),
+          enabled: true,
+        });
+        state.configObj = current;
+        renderSupervisorsTable(current);
+        closeAddSupervisorModal();
+        setConfigBanner("blue", `Added supervisor "${name}"`, "Click <strong>Validate &amp; Save</strong> to validate and save the configuration.");
+      });
+
+      function readConfigForm() {
+        const cfg = JSON.parse(JSON.stringify(state.configObj));
+        cfg.ollama.base_url = $("cfgOllamaUrl").value.trim();
+        cfg.ollama.request_timeout_sec = parseFloat($("cfgOllamaReqTimeout").value);
+        cfg.ollama.chat_timeout_sec = parseFloat($("cfgOllamaChatTimeout").value);
+        cfg.ollama.default_num_ctx = parseInt($("cfgOllamaDefaultCtx").value, 10);
+        cfg.ollama.max_num_ctx = parseInt($("cfgOllamaMaxCtx").value, 10);
+        cfg.ollama.output_headroom_tokens = parseInt($("cfgOllamaHeadroom").value, 10);
+
+        cfg.limits.max_debate_rounds = parseInt($("cfgMaxDebate").value, 10);
+        cfg.limits.max_local_retries = parseInt($("cfgMaxRetries").value, 10);
+        cfg.limits.max_review_rounds = parseInt($("cfgMaxReview").value, 10);
+        cfg.context.max_skeleton_tokens = parseInt($("cfgMaxSkeleton").value, 10);
+        cfg.context.max_slice_tokens = parseInt($("cfgMaxSlice").value, 10);
+
+        cfg.verifier.command_timeout_sec = parseFloat($("cfgVerifierTimeout").value);
+        cfg.verifier.max_output_tail_lines = parseInt($("cfgVerifierTail").value, 10);
+        cfg.verifier.ruff_blocking_rules = $("cfgRuffRules").value.trim();
+        cfg.verifier.enable_ruff = $("cfgEnableRuff").checked;
+        cfg.verifier.enable_mypy = $("cfgEnableMypy").checked;
+
+        cfg.telemetry.state_dir = $("cfgStateDir").value.trim();
+        cfg.telemetry.export_trajectories = $("cfgExportTraj").checked;
+        cfg.telemetry.redact_outbound_payloads = $("cfgRedactPayloads").checked;
+
+        cfg.review.tier3_enabled = $("cfgRevTier3").checked;
+        cfg.review.tier2_enabled = $("cfgRevTier2").checked;
+        cfg.review.max_diff_lines = parseInt($("cfgRevMaxDiff").value, 10);
+        cfg.review.evidence_context_lines = parseInt($("cfgRevCtx").value, 10);
+        cfg.review.max_blocking_issues = parseInt($("cfgRevMaxIssues").value, 10);
+
+        cfg.escalation.enabled = $("cfgEscEnabled").checked;
+        cfg.escalation.max_diff_lines = parseInt($("cfgEscMaxDiff").value, 10);
+        cfg.escalation.max_per_run = parseInt($("cfgEscMaxPerRun").value, 10);
+
+        document.querySelectorAll(".cfg-cli-enabled").forEach((el) => {
+          const i = parseInt(el.dataset.idx, 10);
+          cfg.supervisor_clis[i].enabled = el.checked;
+        });
+        document.querySelectorAll(".cfg-cli-model").forEach((el) => {
+          const i = parseInt(el.dataset.idx, 10);
+          const v = el.value.trim();
+          cfg.supervisor_clis[i].model = v || null;
+        });
+        document.querySelectorAll(".cfg-cli-timeout").forEach((el) => {
+          const i = parseInt(el.dataset.idx, 10);
+          cfg.supervisor_clis[i].timeout_sec = parseInt(el.value, 10);
+        });
+        return cfg;
+      }
+
+      async function loadConfigView(requestedPath) {
+        try {
+          const url = requestedPath ? `/api/config?path=${encodeURIComponent(requestedPath)}` : "/api/config";
+          const data = await apiFetch(url);
+          state.configPath = data.path;
+          const sel = $("configPathSelect");
+          sel.innerHTML = (data.available_paths || [data.path]).map((p) =>
+            `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`
+          ).join("");
+          sel.value = data.path;
+          populateConfigForm(data.config);
+          $("cfgRawYamlTextarea").value = data.yaml_text || "";
+          setConfigBanner(
+            data.exists ? "blue" : "amber",
+            data.exists ? `Loaded ${data.path}` : `${data.path} does not exist yet`,
+            data.exists ? `Resolved path: <code>${escapeHtml(data.absolute_path)}</code>` : "Showing built-in defaults. Saving will create this file atomically."
+          );
+        } catch (err) {
+          setConfigBanner("red", "Failed to load configuration", escapeHtml(err.message));
+        }
+      }
+
+      $("configPathSelect").addEventListener("change", () => loadConfigView($("configPathSelect").value));
+
+      document.querySelectorAll("#configModeToggle .seg-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#configModeToggle .seg-btn").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          state.configMode = btn.dataset.cfgMode;
+          $("configFormContainer").classList.toggle("hidden", state.configMode !== "form");
+          $("configYamlContainer").classList.toggle("hidden", state.configMode !== "yaml");
+        });
+      });
+
+      $("saveConfigBtn").addEventListener("click", async () => {
+        const body = { path: $("configPathSelect").value || state.configPath };
+        if (state.configMode === "yaml") {
+          body.yaml_text = $("cfgRawYamlTextarea").value;
+        } else {
+          body.config = readConfigForm();
+        }
+        try {
+          const saved = await apiFetch("/api/config", { method: "PUT", body: JSON.stringify(body) });
+          populateConfigForm(saved.config);
+          $("cfgRawYamlTextarea").value = saved.yaml_text;
+          setConfigBanner("green", `Validated & saved ${saved.path}`, `Atomic write completed to <code>${escapeHtml(saved.absolute_path)}</code>`);
+          loadMeta();
+        } catch (err) {
+          const errors = (err.payload && err.payload.errors) || [];
+          const listHtml = errors.length
+            ? `<ul style="margin:6px 0 0;padding-left:18px;">${errors.map((e) => `<li class="mono">${escapeHtml((e.loc || []).join("."))}: ${escapeHtml(e.msg)}</li>`).join("")}</ul>`
+            : escapeHtml(err.message);
+          setConfigBanner("red", err.message || "Validation failed", listHtml);
+        }
+      });
+
+      // Custom Fully-Rounded Dropdown Enhancer (eliminates sharp OS select popups)
+      function initCustomSelects() {
+        const openWraps = new Set();
+        const closeAll = (except) => {
+          openWraps.forEach((w) => {
+            if (w !== except) {
+              w.classList.remove("open");
+              const trig = w.querySelector(".zt-select-trigger");
+              if (trig) trig.setAttribute("aria-expanded", "false");
+            }
+          });
+        };
+
+        document.addEventListener("click", (e) => {
+          if (!e.target.closest(".zt-select-wrap")) closeAll(null);
+        });
+        document.addEventListener("keydown", (e) => {
+          if (e.key === "Escape") {
+            closeAll(null);
+            closeAddSupervisorModal();
+            closeConfirmModal();
+          }
+        });
+
+        const nativeValDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+
+        document.querySelectorAll("select").forEach((sel) => {
+          if (sel.dataset.ztEnhanced) return;
+          sel.dataset.ztEnhanced = "1";
+
+          const wrap = document.createElement("div");
+          wrap.className = "zt-select-wrap" + (sel.style.width === "auto" ? " zt-select-auto" : "");
+          if (sel.style.minWidth) wrap.style.minWidth = sel.style.minWidth;
+
+          const trigger = document.createElement("button");
+          trigger.type = "button";
+          trigger.className = "zt-select-trigger";
+          trigger.setAttribute("aria-haspopup", "listbox");
+          trigger.setAttribute("aria-expanded", "false");
+          trigger.innerHTML = '<span class="zt-select-label"></span><svg class="zt-select-chevron" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
+
+          const menu = document.createElement("div");
+          menu.className = "zt-select-menu";
+          menu.setAttribute("role", "listbox");
+
+          sel.parentNode.insertBefore(wrap, sel);
+          wrap.appendChild(sel);
+          wrap.appendChild(trigger);
+          wrap.appendChild(menu);
+          sel.style.display = "none";
+          openWraps.add(wrap);
+
+          const sync = () => {
+            const opts = Array.from(sel.options);
+            const current = opts[sel.selectedIndex] || opts[0];
+            trigger.querySelector(".zt-select-label").textContent = current ? current.textContent : "";
+            menu.innerHTML = "";
+            opts.forEach((opt) => {
+              const item = document.createElement("button");
+              item.type = "button";
+              item.className = "zt-select-option" + (opt.value === sel.value ? " selected" : "");
+              item.setAttribute("role", "option");
+              item.setAttribute("aria-selected", opt.value === sel.value ? "true" : "false");
+              item.innerHTML = `<span>${escapeHtml(opt.textContent)}</span><svg class="zt-select-check" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`;
+              item.addEventListener("click", () => {
+                const changed = sel.value !== opt.value;
+                nativeValDesc.set.call(sel, opt.value);
+                sync();
+                closeAll(null);
+                trigger.focus();
+                if (changed) sel.dispatchEvent(new Event("change", { bubbles: true }));
+              });
+              menu.appendChild(item);
+            });
+          };
+
+          trigger.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const willOpen = !wrap.classList.contains("open");
+            closeAll(willOpen ? wrap : null);
+            wrap.classList.toggle("open", willOpen);
+            trigger.setAttribute("aria-expanded", willOpen ? "true" : "false");
+          });
+
+          if (nativeValDesc && nativeValDesc.get && nativeValDesc.set) {
+            Object.defineProperty(sel, "value", {
+              get() { return nativeValDesc.get.call(this); },
+              set(v) { nativeValDesc.set.call(this, v); sync(); }
+            });
+          }
+
+          const obs = new MutationObserver(sync);
+          obs.observe(sel, { childList: true, subtree: true, attributes: true });
+          sel.addEventListener("change", sync);
+          sync();
+        });
+      }
+
+      // Boot
+      initCustomSelects();
+      loadMeta();
+      updateRunCliPreview();
+    })();
+  </script>
+</body>
+</html>
