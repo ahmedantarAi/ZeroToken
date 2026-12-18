@@ -455,15 +455,20 @@ def test_stats_and_stub_commands(tmp_path: Path) -> None:
     assert "run-abc" in res_pop.output
     assert "100.0%" in res_pop.output
 
-    res_bench = runner.invoke(app, ["bench", "--help"])
+    res_bench = runner.invoke(
+        app,
+        ["bench", "--help"],
+        env={"NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "140"},
+    )
     assert res_bench.exit_code == 0
-    assert "--suite" in res_bench.output
-    assert "--modes" in res_bench.output
-    assert "--output" in res_bench.output
-    assert "--keep-workdirs" in res_bench.output
-    assert "--repeats" in res_bench.output
-    assert "--yes" in res_bench.output
-    assert "--max-minutes" in res_bench.output
+    bench_help = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", res_bench.output)
+    assert "--suite" in bench_help
+    assert "--modes" in bench_help
+    assert "--output" in bench_help
+    assert "--keep-workdirs" in bench_help
+    assert "--repeats" in bench_help
+    assert "--yes" in bench_help
+    assert "--max-minutes" in bench_help
 
 
 def test_rollback_cli_command_restores_and_errors_cleanly(tmp_path: Path) -> None:
