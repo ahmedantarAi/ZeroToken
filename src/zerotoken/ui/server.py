@@ -1419,13 +1419,13 @@ def create_app(
             "yaml_text": raw_text,
         }
 
-    async def put_config(body: ConfigUpdateRequest) -> dict[str, Any]:
+    async def put_config(body: ConfigUpdateRequest) -> JSONResponse:
         target_path = resolve_safe_config_path(server_state, body.path)
         if body.yaml_text is not None:
             try:
                 parsed = yaml.safe_load(body.yaml_text)
             except yaml.YAMLError as exc:
-                return JSONResponse(  # type: ignore[return-value]
+                return JSONResponse(
                     status_code=422,
                     content={
                         "detail": f"Invalid YAML syntax: {exc}",
@@ -1435,7 +1435,7 @@ def create_app(
             if parsed is None:
                 parsed = {}
             if not isinstance(parsed, dict):
-                return JSONResponse(  # type: ignore[return-value]
+                return JSONResponse(
                     status_code=422,
                     content={
                         "detail": "YAML root must be a mapping/object.",
@@ -1461,7 +1461,7 @@ def create_app(
                 }
                 for err in exc.errors()
             ]
-            return JSONResponse(  # type: ignore[return-value]
+            return JSONResponse(
                 status_code=422,
                 content={
                     "detail": (
@@ -1478,14 +1478,17 @@ def create_app(
         )
         _atomic_write_bytes(target_path, canonical_yaml.encode("utf-8"))
 
-        return {
-            "path": _format_display_path(server_state.repo_path, target_path),
-            "absolute_path": str(target_path),
-            "exists": True,
-            "available_paths": _list_available_config_paths(server_state),
-            "config": validated.model_dump(mode="json"),
-            "yaml_text": canonical_yaml,
-        }
+        return JSONResponse(
+            status_code=200,
+            content={
+                "path": _format_display_path(server_state.repo_path, target_path),
+                "absolute_path": str(target_path),
+                "exists": True,
+                "available_paths": _list_available_config_paths(server_state),
+                "config": validated.model_dump(mode="json"),
+                "yaml_text": canonical_yaml,
+            },
+        )
 
     # Register routes programmatically (avoids untyped decorator issues in mypy --strict)
     app.add_api_route("/", get_index, methods=["GET"], response_class=HTMLResponse)
