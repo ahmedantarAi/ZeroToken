@@ -1,5 +1,10 @@
 # ZeroToken (`zt`)
 
+[![CI](https://github.com/ahmedantarAi/ZeroToken/actions/workflows/ci.yml/badge.svg)](https://github.com/ahmedantarAi/ZeroToken/actions/workflows/ci.yml)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Release](https://img.shields.io/github/v/release/ahmedantarAi/ZeroToken?color=065F46)](https://github.com/ahmedantarAi/ZeroToken/releases/tag/v0.1.0)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 **Zero-API, Local-First 3-Tier Hybrid Agentic Coding Orchestrator.**  
 *Keep frontier planning and adversarial review where they matter — run execution, syntax/lint/test verification, and self-repair locally on Ollama with `$0` in API keys.*
 
