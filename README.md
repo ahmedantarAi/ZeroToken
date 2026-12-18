@@ -115,6 +115,14 @@ zt ui --repo .
 # Opens http://127.0.0.1:8765 automatically (use --no-browser to skip)
 ```
 
+**Run Task View (Dark Mode)**
+
+![ZeroToken Local Web UI — Run Task view in Dark Mode](docs/assets/ui-run.png)
+
+**Benchmarks View (15-Task Suite & Pre-Run Cloud Estimate)**
+
+![ZeroToken Local Web UI — Benchmarks view with 15-task suite and Tier filter](docs/assets/ui-benchmarks.png)
+
 ### 5. Roll Back a Run Safely & View Telemetry
 
 ```bash
