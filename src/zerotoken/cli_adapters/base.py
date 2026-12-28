@@ -605,8 +605,7 @@ class SubprocessCLIAdapter(BaseCLIAdapter):
                         metrics=CLICallMetrics(
                             cli_name=self.name,
                             latency_sec=total_latency,
-                            est_input_tokens=total_in_tokens
-                            + max(1, len(current_payload) // 4),
+                            est_input_tokens=total_in_tokens + max(1, len(current_payload) // 4),
                             est_output_tokens=total_out_tokens,
                             return_code=rc,
                             retries=attempt,
@@ -742,9 +741,7 @@ async def deep_probe_cli_adapter(
         elapsed = time.perf_counter() - started
         metrics_obj = getattr(exc, "metrics", None)
         latency = (
-            float(metrics_obj.latency_sec)
-            if isinstance(metrics_obj, CLICallMetrics)
-            else elapsed
+            float(metrics_obj.latency_sec) if isinstance(metrics_obj, CLICallMetrics) else elapsed
         )
         return CLIDeepProbeResult(
             cli_name=adapter.name,

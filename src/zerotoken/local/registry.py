@@ -107,13 +107,9 @@ class LocalModelRegistry:
                 skipped_embedding.append(raw_name)
                 continue
 
-            final_param = (
-                str(parameter_size) if parameter_size else show_details.parameter_size
-            )
+            final_param = str(parameter_size) if parameter_size else show_details.parameter_size
             final_quant = (
-                str(quantization_level)
-                if quantization_level
-                else show_details.quantization_level
+                str(quantization_level) if quantization_level else show_details.quantization_level
             )
 
             capabilities = match_capabilities(raw_name, self.rules)

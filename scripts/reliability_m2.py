@@ -54,10 +54,7 @@ TASKS: list[ReliabilityTask] = [
     ReliabilityTask(
         name="add_docstring",
         rel_path="src/math_utils.py",
-        initial_bytes=(
-            b"def multiply(a: int, b: int) -> int:\r\n"
-            b"    return a * b\r\n"
-        ),
+        initial_bytes=(b"def multiply(a: int, b: int) -> int:\r\n    return a * b\r\n"),
         instructions=(
             "Add a concise one-line docstring to multiply(a, b) in src/math_utils.py. "
             "Keep the function signature and return statement unchanged."

@@ -204,9 +204,9 @@ def test_zt_run_warns_on_dirty_git_tree(
     )
     monkeypatch.setattr(
         "zerotoken.orchestrator.ZeroTokenOrchestrator.run",
-        lambda self, *args, **kwargs: pytest.fail("should not execute live run in test")
-        if False
-        else None,
+        lambda self, *args, **kwargs: (
+            pytest.fail("should not execute live run in test") if False else None
+        ),
     )
 
     from unittest.mock import AsyncMock

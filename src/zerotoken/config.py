@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -14,6 +15,37 @@ from pydantic_settings import (
 )
 
 from zerotoken.schemas import CapabilityTag
+
+_FORBIDDEN_TELEMETRY_SEGMENTS = frozenset({".git", ".github"})
+
+
+def _validate_safe_relative_subpath(
+    value: str,
+    field_name: str,
+    *,
+    allow_nested: bool,
+) -> str:
+    """Validate that a telemetry path setting stays relative and inside repo_root."""
+    cleaned = value.strip()
+    if not cleaned:
+        raise ValueError(f"telemetry.{field_name} must not be empty")
+    if "\x00" in cleaned or ":" in cleaned or cleaned.startswith(("/", "\\")):
+        raise ValueError(
+            f"telemetry.{field_name} must be a relative path inside repo_root: {value!r}"
+        )
+    parts = [part for part in re.split(r"[\\/]", cleaned) if part]
+    if not parts:
+        raise ValueError(f"telemetry.{field_name} must not be empty")
+    if not allow_nested and (len(parts) != 1 or "/" in cleaned or "\\" in cleaned):
+        raise ValueError(f"telemetry.{field_name} must be a single filename: {value!r}")
+    for part in parts:
+        if part in (".", ".."):
+            raise ValueError(
+                f"telemetry.{field_name} must not contain traversal segments: {value!r}"
+            )
+        if part.lower() in _FORBIDDEN_TELEMETRY_SEGMENTS:
+            raise ValueError(f"telemetry.{field_name} must not target {part!r}")
+    return cleaned
 
 
 class OllamaConfig(BaseModel):
@@ -83,6 +115,21 @@ class TelemetryConfig(BaseModel):
     trajectories_dirname: str = "trajectories"
     redact_outbound_payloads: bool = True
 
+    @field_validator("state_dir")
+    @classmethod
+    def _check_state_dir(cls, value: str) -> str:
+        return _validate_safe_relative_subpath(value, "state_dir", allow_nested=True)
+
+    @field_validator("db_filename")
+    @classmethod
+    def _check_db_filename(cls, value: str) -> str:
+        return _validate_safe_relative_subpath(value, "db_filename", allow_nested=False)
+
+    @field_validator("trajectories_dirname")
+    @classmethod
+    def _check_trajectories_dirname(cls, value: str) -> str:
+        return _validate_safe_relative_subpath(value, "trajectories_dirname", allow_nested=True)
+
 
 class ReviewConfig(BaseModel):
     """Evidence-based final diff review settings."""
@@ -124,12 +171,8 @@ def default_capability_profiles() -> list[CapabilityRule]:
         CapabilityRule(pattern="qwen*", capabilities=[CapabilityTag.CODING]),
         CapabilityRule(pattern="deepseek-r1*", capabilities=[CapabilityTag.REASONING]),
         CapabilityRule(pattern="devstral*", capabilities=[CapabilityTag.CODING]),
-        CapabilityRule(
-            pattern="gemma*", capabilities=[CapabilityTag.DOCS, CapabilityTag.GENERAL]
-        ),
-        CapabilityRule(
-            pattern="phi*", capabilities=[CapabilityTag.TESTS, CapabilityTag.GENERAL]
-        ),
+        CapabilityRule(pattern="gemma*", capabilities=[CapabilityTag.DOCS, CapabilityTag.GENERAL]),
+        CapabilityRule(pattern="phi*", capabilities=[CapabilityTag.TESTS, CapabilityTag.GENERAL]),
     ]
 
 
@@ -200,12 +243,8 @@ class ZeroTokenConfig(BaseSettings):
     )
 
     ollama: OllamaConfig = Field(default_factory=OllamaConfig)
-    capability_profiles: list[CapabilityRule] = Field(
-        default_factory=default_capability_profiles
-    )
-    supervisor_clis: list[SupervisorCLIConfig] = Field(
-        default_factory=default_supervisor_clis
-    )
+    capability_profiles: list[CapabilityRule] = Field(default_factory=default_capability_profiles)
+    supervisor_clis: list[SupervisorCLIConfig] = Field(default_factory=default_supervisor_clis)
     context: ContextConfig = Field(default_factory=ContextConfig)
     limits: LimitsConfig = Field(default_factory=LimitsConfig)
     telemetry: TelemetryConfig = Field(default_factory=TelemetryConfig)
@@ -226,24 +265,46 @@ class ZeroTokenConfig(BaseSettings):
         return (env_settings, init_settings, file_secret_settings)
 
     def resolve_state_dir(self, repo_root: Path | None = None) -> Path:
-        """Resolve `.zerotoken` directory path relative to repo_root."""
+        """Resolve `.zerotoken` directory path strictly inside `repo_root`."""
         root = (repo_root or Path.cwd()).resolve()
-        state_path = Path(self.telemetry.state_dir)
-        if state_path.is_absolute():
-            return state_path
-        return root / state_path
+        raw_state = _validate_safe_relative_subpath(
+            self.telemetry.state_dir, "state_dir", allow_nested=True
+        )
+        candidate = (root / Path(*re.split(r"[\\/]", raw_state))).resolve()
+        if candidate == root or not candidate.is_relative_to(root):
+            raise ValueError(
+                f"telemetry.state_dir {self.telemetry.state_dir!r} escapes repository root {root}"
+            )
+        return candidate
 
     def resolve_db_path(self, repo_root: Path | None = None) -> Path:
-        """Resolve SQLite telemetry database file path."""
-        return self.resolve_state_dir(repo_root) / self.telemetry.db_filename
+        """Resolve SQLite telemetry database file path strictly inside state_dir."""
+        state_dir = self.resolve_state_dir(repo_root)
+        db_name = _validate_safe_relative_subpath(
+            self.telemetry.db_filename, "db_filename", allow_nested=False
+        )
+        db_path = (state_dir / db_name).resolve()
+        if not db_path.is_relative_to(state_dir):
+            raise ValueError(
+                f"telemetry.db_filename {self.telemetry.db_filename!r} escapes state_dir"
+            )
+        return db_path
 
     def resolve_trajectories_path(self, repo_root: Path | None = None) -> Path:
         """Resolve verified-fixes JSONL trajectory file path strictly inside state_dir."""
-        return (
-            self.resolve_state_dir(repo_root)
-            / self.telemetry.trajectories_dirname
-            / "verified_fixes.jsonl"
+        state_dir = self.resolve_state_dir(repo_root)
+        traj_dir = _validate_safe_relative_subpath(
+            self.telemetry.trajectories_dirname, "trajectories_dirname", allow_nested=True
         )
+        traj_path = (
+            state_dir / Path(*re.split(r"[\\/]", traj_dir)) / "verified_fixes.jsonl"
+        ).resolve()
+        if not traj_path.is_relative_to(state_dir):
+            raise ValueError(
+                f"telemetry.trajectories_dirname {self.telemetry.trajectories_dirname!r} "
+                "escapes state_dir"
+            )
+        return traj_path
 
 
 def _read_yaml_dict(yaml_path: Path) -> dict[str, Any]:

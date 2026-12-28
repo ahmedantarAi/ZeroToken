@@ -68,6 +68,13 @@ from fastapi.testclient import TestClient  # noqa: E402
 from zerotoken.ui.server import UIServerState, create_app  # noqa: E402
 
 
+def _make_client(
+    app: Any, *, authenticated: bool = True, base_url: str = "http://127.0.0.1"
+) -> TestClient:
+    headers = {"X-ZeroToken-Token": app.state.zerotoken.auth_token} if authenticated else {}
+    return TestClient(app, base_url=base_url, headers=headers)
+
+
 class _FakeOllamaClient:
     def __init__(
         self,
@@ -110,14 +117,19 @@ class _FakeOllamaClient:
 
 
 def test_get_root_serves_self_contained_html_meeting_design_contract(tmp_path: Path) -> None:
-    """`GET /` returns offline self-contained HTML with zero AI clichés or CDN calls."""
+    """`GET /` returns offline self-contained HTML with injected token and security headers."""
     app = create_app(repo_path=tmp_path)
-    client = TestClient(app)
+    client = _make_client(app, authenticated=False)
 
     resp = client.get("/")
     assert resp.status_code == 200
     assert "text/html" in resp.headers["content-type"]
+    assert resp.headers["x-frame-options"] == "DENY"
+    assert resp.headers["cache-control"] == "no-store"
+    assert "frame-ancestors 'none'" in resp.headers["content-security-policy"]
     html = resp.text
+    assert f'<meta name="zt-auth-token" content="{app.state.zerotoken.auth_token}">' in html
+    assert "__ZEROTOKEN_AUTH_TOKEN__" not in html
 
     for section in (
         "Run Task",
@@ -170,7 +182,7 @@ def test_api_meta_reports_repo_dirty_files_and_ollama_summary(tmp_path: Path) ->
         repo_path=tmp_path,
         ollama_client_factory=lambda **kw: _FakeOllamaClient(reachable=True),
     )
-    client = TestClient(create_app(state=state))
+    client = _make_client(create_app(state=state))
 
     resp = client.get("/api/meta")
     assert resp.status_code == 200
@@ -317,7 +329,7 @@ def test_api_run_success_and_exit_code_3_review_conflict(tmp_path: Path) -> None
         repo_path=tmp_path,
         orchestrator_factory=lambda **kw: _FakeOrchestrator(mode=current_mode["value"]),
     )
-    client = TestClient(create_app(state=state))
+    client = _make_client(create_app(state=state))
 
     pass_resp = client.post(
         "/api/run",
@@ -380,7 +392,7 @@ def test_api_runs_and_stats_with_real_telemetry_db(tmp_path: Path) -> None:
         encoding="utf-8",
     )
 
-    client = TestClient(create_app(repo_path=tmp_path))
+    client = _make_client(create_app(repo_path=tmp_path))
 
     runs_resp = client.get("/api/runs?last=10")
     assert runs_resp.status_code == 200
@@ -425,7 +437,7 @@ def test_api_snapshot_sha256_mismatch_and_rollback_force_guard(tmp_path: Path) -
         state_dir=tmp_path / ".zerotoken",
     )
 
-    client = TestClient(create_app(repo_path=tmp_path))
+    client = _make_client(create_app(repo_path=tmp_path))
 
     snap1 = client.get("/api/snapshots/run_snap_1")
     assert snap1.status_code == 200
@@ -457,8 +469,8 @@ def test_api_snapshot_sha256_mismatch_and_rollback_force_guard(tmp_path: Path) -
 
 
 def test_api_rejects_path_traversal_on_run_id_and_config(tmp_path: Path) -> None:
-    """Path traversal attempts on run_id, config paths, and export paths fail with HTTP 400."""
-    client = TestClient(create_app(repo_path=tmp_path))
+    """Path traversal and restricted target paths fail with HTTP 400."""
+    client = _make_client(create_app(repo_path=tmp_path))
 
     assert client.get("/api/snapshots/CON").status_code == 400
     assert client.post("/api/rollback/bad..id", json={"force": False}).status_code == 400
@@ -468,12 +480,35 @@ def test_api_rejects_path_traversal_on_run_id_and_config(tmp_path: Path) -> None
         == 400
     )
     assert (
-        client.put("/api/config", json={"path": "notes.txt", "yaml_text": "{}"}).status_code
+        client.put(
+            "/api/config", json={"path": ".github/workflows/ci.yml", "yaml_text": "{}"}
+        ).status_code
         == 400
+    )
+    assert (
+        client.put(
+            "/api/config", json={"path": "benchmarks/tasks.yaml", "yaml_text": "{}"}
+        ).status_code
+        == 400
+    )
+    assert (
+        client.put("/api/config", json={"path": "notes.txt", "yaml_text": "{}"}).status_code == 400
     )
     assert (
         client.post(
             "/api/run", json={"task": "hello", "markdown_export": "../outside.md"}
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/run", json={"task": "hello", "markdown_export": "src/overwrite.py"}
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/run", json={"task": "hello", "markdown_export": ".github/workflows/evil.md"}
         ).status_code
         == 400
     )
@@ -528,7 +563,7 @@ def test_api_models_and_doctor(tmp_path: Path) -> None:
         ollama_client_factory=lambda **kw: fake_client,
         doctor_collector=_fake_doctor,
     )
-    client = TestClient(create_app(state=state))
+    client = _make_client(create_app(state=state))
 
     models_resp = client.get("/api/models")
     assert models_resp.status_code == 200
@@ -566,8 +601,7 @@ def test_api_bench_tasks_latest_and_background_run(tmp_path: Path) -> None:
                         "files": {
                             "src/foo.py": "def foo(): return 1\n",
                             "tests/test_foo.py": (
-                                "from src.foo import foo\n"
-                                "def test_foo(): assert foo() == 2\n"
+                                "from src.foo import foo\ndef test_foo(): assert foo() == 2\n"
                             ),
                         },
                     }
@@ -642,7 +676,7 @@ def test_api_bench_tasks_latest_and_background_run(tmp_path: Path) -> None:
         repo_path=tmp_path,
         benchmark_runner_factory=lambda **kw: _FakeBenchmarkRunner(**kw),
     )
-    client = TestClient(create_app(state=state))
+    client = _make_client(create_app(state=state))
 
     tasks_resp = client.get("/api/bench/tasks")
     assert tasks_resp.status_code == 200
@@ -682,7 +716,7 @@ def test_api_bench_tasks_latest_and_background_run(tmp_path: Path) -> None:
 
 def test_api_config_get_and_put_pydantic_validation(tmp_path: Path) -> None:
     """`/api/config` validates via `ZeroTokenConfig` (rejecting 422) and saves atomically."""
-    client = TestClient(create_app(repo_path=tmp_path))
+    client = _make_client(create_app(repo_path=tmp_path))
 
     get_resp = client.get("/api/config")
     assert get_resp.status_code == 200
@@ -704,11 +738,106 @@ def test_api_config_get_and_put_pydantic_validation(tmp_path: Path) -> None:
     )
     assert bad_yaml_resp.status_code == 422
 
-    # Save valid configuration
+    # Reject escaping telemetry.state_dir
+    escape_cfg = ZeroTokenConfig().model_dump(mode="json")
+    escape_cfg["telemetry"]["state_dir"] = "../outside"
+    assert (
+        client.put("/api/config", json={"path": "zerotoken.yaml", "config": escape_cfg}).status_code
+        == 422
+    )
+
+    # Reject arbitrary executable injection in supervisor_clis[].command
+    rce_cfg = ZeroTokenConfig().model_dump(mode="json")
+    rce_cfg["supervisor_clis"][0]["command"] = ["cmd.exe", "/c", "calc"]
+    rce_resp = client.put("/api/config", json={"path": "zerotoken.yaml", "config": rce_cfg})
+    assert rce_resp.status_code == 422
+    assert rce_resp.json()["errors"][0]["loc"][0] == "supervisor_clis"
+
+    py_rce_cfg = ZeroTokenConfig().model_dump(mode="json")
+    py_rce_cfg["supervisor_clis"][0]["command"] = ["python", "-c", "import os"]
+    assert (
+        client.put("/api/config", json={"path": "zerotoken.yaml", "config": py_rce_cfg}).status_code
+        == 422
+    )
+
+    # Save valid configuration (including model override on allowlisted CLI)
     good_cfg = ZeroTokenConfig().model_dump(mode="json")
     good_cfg["limits"]["max_debate_rounds"] = 2
+    good_cfg["supervisor_clis"][0]["model"] = "gemini-2.5-pro"
     good_resp = client.put("/api/config", json={"path": "zerotoken.yaml", "config": good_cfg})
     assert good_resp.status_code == 200
     assert good_resp.json()["exists"] is True
     assert good_resp.json()["config"]["limits"]["max_debate_rounds"] == 2
     assert (tmp_path / "zerotoken.yaml").is_file()
+
+
+def test_ui_security_enforces_token_host_origin_and_remote_binding_guard(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Web UI enforces per-launch token, loopback Host/Origin, and `--allow-remote-unsafe`."""
+    app = create_app(repo_path=tmp_path)
+
+    # 1. Missing or invalid token on /api/* returns 401
+    unauth_client = _make_client(app, authenticated=False)
+    assert unauth_client.get("/api/meta").status_code == 401
+    assert unauth_client.get("/api/doctor").status_code == 401
+    assert unauth_client.get("/api/config").status_code == 401
+    assert unauth_client.put("/api/config", json={"yaml_text": "{}"}).status_code == 401
+    assert unauth_client.post("/api/run", json={"task": "hello"}).status_code == 401
+    assert (
+        unauth_client.get("/api/config", headers={"X-ZeroToken-Token": "wrong-token"}).status_code
+        == 401
+    )
+
+    # 2. Non-loopback Host (DNS rebinding) rejected with 403
+    evil_host_client = TestClient(
+        app,
+        base_url="http://evil.example",
+        headers={"X-ZeroToken-Token": app.state.zerotoken.auth_token},
+    )
+    assert evil_host_client.get("/").status_code == 403
+    assert evil_host_client.get("/api/config").status_code == 403
+
+    # 3. Cross-origin / mismatched Origin rejected with 403 even with valid token
+    auth_client = _make_client(app, base_url="http://127.0.0.1:8765")
+    assert (
+        auth_client.get("/api/config", headers={"Origin": "https://attacker.example"}).status_code
+        == 403
+    )
+    assert (
+        auth_client.get("/api/config", headers={"Origin": "http://localhost:3000"}).status_code
+        == 403
+    )
+    assert auth_client.get("/api/config", headers={"Origin": "null"}).status_code == 403
+    assert (
+        auth_client.get("/api/config", headers={"Origin": "http://127.0.0.1:8765"}).status_code
+        == 200
+    )
+
+    # 4. Remote mode does not leak auth token on unauthenticated GET / and still enforces token
+    remote_app = create_app(repo_path=tmp_path, allow_remote=True)
+    remote_unauth = TestClient(remote_app, base_url="http://192.168.1.50:8765")
+    root_unauth = remote_unauth.get("/")
+    assert root_unauth.status_code == 200
+    assert remote_app.state.zerotoken.auth_token not in root_unauth.text
+    assert remote_unauth.get("/api/config").status_code == 401
+
+    root_auth = remote_unauth.get(f"/?token={remote_app.state.zerotoken.auth_token}")
+    assert root_auth.status_code == 200
+    assert remote_app.state.zerotoken.auth_token in root_auth.text
+    assert (
+        remote_unauth.get(
+            "/api/config",
+            headers={"X-ZeroToken-Token": remote_app.state.zerotoken.auth_token},
+        ).status_code
+        == 200
+    )
+
+    # 5. CLI blocks non-loopback `--host` unless `--allow-remote-unsafe` is explicitly passed
+    monkeypatch.setattr("zerotoken.main._has_ui_dependencies", lambda: True)
+    cli_runner = CliRunner()
+    blocked = cli_runner.invoke(cli_app, ["ui", "--repo", str(tmp_path), "--host", "0.0.0.0"])
+    assert blocked.exit_code == 1
+    assert "Remote UI Binding Blocked" in blocked.output
+    assert "--allow-remote-unsafe" in blocked.output

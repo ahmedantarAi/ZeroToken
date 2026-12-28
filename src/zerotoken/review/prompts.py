@@ -31,9 +31,7 @@ def build_escalation_prompts(bundle: EscalationBundle) -> tuple[str, str]:
     attempts_text = (
         "\n".join(f"- {line}" for line in bundle.local_attempts_summary) or "(none recorded)"
     )
-    criteria_text = (
-        "\n".join(f"- {c}" for c in bundle.subtask.acceptance_criteria) or "(none)"
-    )
+    criteria_text = "\n".join(f"- {c}" for c in bundle.subtask.acceptance_criteria) or "(none)"
     ancestor_line = (
         f"Upstream ancestor files (also editable): {', '.join(bundle.ancestor_target_files)}\n"
         if bundle.ancestor_target_files

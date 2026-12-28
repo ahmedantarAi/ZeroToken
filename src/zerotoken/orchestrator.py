@@ -237,8 +237,7 @@ def _render_escalation_guidance(hint: EscalationFixHint) -> str:
     ]
     if hint.suggested_edits:
         edits_preview = "\n".join(
-            f"- {e.file_path} ({e.action}): replace={e.replace!r}"
-            for e in hint.suggested_edits[:5]
+            f"- {e.file_path} ({e.action}): replace={e.replace!r}" for e in hint.suggested_edits[:5]
         )
         parts.append(f"Suggested edits:\n{edits_preview}")
     parts.append(
@@ -271,12 +270,9 @@ def _merge_escalation_result(
         deleted_files=list(esc.deleted_files),
         aborted_reason=esc.aborted_reason,
         escalated=True,
-        attempt_summaries=initial.attempt_summaries
-        + [f"esc: {s}" for s in esc.attempt_summaries],
+        attempt_summaries=initial.attempt_summaries + [f"esc: {s}" for s in esc.attempt_summaries],
         last_failed_attempt=initial.last_failed_attempt or esc.last_failed_attempt,
-        last_failed_error_trace=(
-            initial.last_failed_error_trace or esc.last_failed_error_trace
-        ),
+        last_failed_error_trace=(initial.last_failed_error_trace or esc.last_failed_error_trace),
         verified_diff=esc.verified_diff,
         context_slice=esc.context_slice or initial.context_slice,
         escalation_hint=f"{hint.diagnosis}\n{hint.fix_instructions}".strip(),
@@ -317,9 +313,7 @@ async def _build_local_llm_plan(
     """Use 1 local Ollama chat() call with RepoSkeleton when no target files were named."""
     planner = LocalModelRegistry.select_model(
         models, CapabilityTag.REASONING, loaded_model=initial_model
-    ) or LocalModelRegistry.select_model(
-        models, CapabilityTag.CODING, loaded_model=initial_model
-    )
+    ) or LocalModelRegistry.select_model(models, CapabilityTag.CODING, loaded_model=initial_model)
     if planner is None:
         raise RuntimeError("No local Ollama model available for local planning.")
 
@@ -379,9 +373,9 @@ class ZeroTokenOrchestrator:
         )
 
     def _plan_cache_path(self, tier: ComplexityTier, task: str, skeleton: RepoSkeleton) -> Path:
-        digest = hashlib.sha256(
-            f"t{int(tier)}:{task}:{skeleton.rendered}".encode()
-        ).hexdigest()[:16]
+        digest = hashlib.sha256(f"t{int(tier)}:{task}:{skeleton.rendered}".encode()).hexdigest()[
+            :16
+        ]
         return self.config.resolve_state_dir(self.repo_root) / "plans" / f"{digest}.json"
 
     def _try_load_cached_plan(self, cache_path: Path) -> ExecutionPlan | None:
@@ -440,8 +434,7 @@ class ZeroTokenOrchestrator:
                     )
                 ]
             raise RuntimeError(
-                "No local chat-capable Ollama models installed. "
-                "Run: ollama pull qwen2.5-coder:7b"
+                "No local chat-capable Ollama models installed. Run: ollama pull qwen2.5-coder:7b"
             )
         return discovery.models
 
@@ -818,21 +811,24 @@ class ZeroTokenOrchestrator:
                         reused_cached = True
                         cache_path_str = str(cache_path)
                     else:
-                        plan, council_res, plan_local_calls, plan_local_tokens = (
-                            await self._plan_tier2_or_tier3(
-                                decision=decision,
-                                task=task,
-                                skeleton=skeleton,
-                                repo_files=repo_files,
-                                models=models,
-                                client=client,
-                                initial_model=initial_model,
-                                adapters=await _get_adapters(),
-                                db=db,
-                                run_id=run_id,
-                                fallback_local=fallback_local,
-                                warnings=warnings,
-                            )
+                        (
+                            plan,
+                            council_res,
+                            plan_local_calls,
+                            plan_local_tokens,
+                        ) = await self._plan_tier2_or_tier3(
+                            decision=decision,
+                            task=task,
+                            skeleton=skeleton,
+                            repo_files=repo_files,
+                            models=models,
+                            client=client,
+                            initial_model=initial_model,
+                            adapters=await _get_adapters(),
+                            db=db,
+                            run_id=run_id,
+                            fallback_local=fallback_local,
+                            warnings=warnings,
                         )
                         if council_res is not None:
                             cloud_metrics.extend(council_res.cli_metrics)
@@ -858,9 +854,7 @@ class ZeroTokenOrchestrator:
                     )
                     failed_or_skipped: set[str] = set()
                     intermediate_subtask_ids: set[str] = {
-                        dep_id
-                        for item in schedule.ordered
-                        for dep_id in item.subtask.depends_on
+                        dep_id for item in schedule.ordered for dep_id in item.subtask.depends_on
                     }
 
                     for scheduled in schedule.ordered:
@@ -1040,9 +1034,7 @@ class ZeroTokenOrchestrator:
                 rev_local_calls = review_outcome.local_calls if review_outcome is not None else 0
                 rev_local_tokens = review_outcome.local_tokens if review_outcome is not None else 0
                 total_local_calls = (
-                    plan_local_calls
-                    + sum(r.local_calls for r in subtask_results)
-                    + rev_local_calls
+                    plan_local_calls + sum(r.local_calls for r in subtask_results) + rev_local_calls
                 )
                 total_local_tokens = (
                     plan_local_tokens

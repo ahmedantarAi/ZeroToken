@@ -70,10 +70,7 @@ _SCENARIOS: tuple[BugScenario, ...] = (
         name="missing-return",
         task_prompt="Fix greet in src/greet.py so it returns the greeting string.",
         source_rel_path="src/greet.py",
-        source_code=(
-            "def greet(name: str) -> str:\n"
-            '    msg = f"Hello, {name}!"\n'
-        ),
+        source_code=('def greet(name: str) -> str:\n    msg = f"Hello, {name}!"\n'),
         test_rel_path="tests/test_greet.py",
         test_code=(
             "from src.greet import greet\n\n"
@@ -143,8 +140,7 @@ async def _run_reliability(runs_per_bug: int = 5) -> int:
     health = await client.check_health()
     if not health.server_reachable:
         console.print(
-            f"Ollama daemon offline at {config.ollama.base_url}: "
-            f"{health.error or 'unreachable'}."
+            f"Ollama daemon offline at {config.ollama.base_url}: {health.error or 'unreachable'}."
         )
         return 0
 

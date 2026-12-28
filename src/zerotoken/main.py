@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
+import ipaddress
 import os
+import secrets
 import shutil
 import subprocess
 import sys
@@ -23,12 +25,7 @@ from rich.table import Table
 from zerotoken import __version__
 from zerotoken.benchmark import (
     BenchmarkRunner,
-    estimate_benchmark_cloud_calls,
-    load_benchmark_csv,
-    load_benchmark_suite,
-    parse_modes,
-    render_benchmark_rich,
-    select_tasks,
+    execute_bench_cli,
 )
 from zerotoken.cli_adapters import build_cli_adapter, deep_probe_cli_adapter
 from zerotoken.cli_adapters.base import CLIDeepProbeResult, probe_cli_executable
@@ -233,9 +230,7 @@ async def collect_doctor_report(
                 category="Local LLM",
                 name="Ollama",
                 status=CheckStatus.WARN,
-                detail=(
-                    f"Binary at {health.binary_path}, daemon offline at {health.base_url}"
-                ),
+                detail=(f"Binary at {health.binary_path}, daemon offline at {health.base_url}"),
                 remediation="Start Ollama daemon with 'ollama serve' or launch the Ollama app.",
                 required=True,
             )
@@ -269,9 +264,7 @@ async def collect_doctor_report(
         probes = []
 
     available_clis = [
-        cli
-        for cli, probe in zip(enabled_clis, probes, strict=True)
-        if probe.available
+        cli for cli, probe in zip(enabled_clis, probes, strict=True) if probe.available
     ]
     available_names: list[str] = []
 
@@ -285,9 +278,7 @@ async def collect_doctor_report(
                 for cli in available_clis
             )
         )
-        deep_by_name: dict[str, CLIDeepProbeResult] = {
-            res.cli_name: res for res in deep_results
-        }
+        deep_by_name: dict[str, CLIDeepProbeResult] = {res.cli_name: res for res in deep_results}
     else:
         deep_by_name = {}
 
@@ -383,8 +374,7 @@ async def collect_doctor_report(
                     name="Supervisor Mode",
                     status=CheckStatus.WARN,
                     detail=(
-                        "No supervisor CLI passed deep auth/model check "
-                        "(Tier 1 Offline Mode only)"
+                        "No supervisor CLI passed deep auth/model check (Tier 1 Offline Mode only)"
                     ),
                     remediation="Fix auth/model issues above or run with `--tier 1`.",
                     required=False,
@@ -483,8 +473,7 @@ def doctor(
         typer.Option(
             "--deep",
             help=(
-                "Send one tiny JSON ping per enabled CLI (uses quota) "
-                "to verify auth/model access."
+                "Send one tiny JSON ping per enabled CLI (uses quota) to verify auth/model access."
             ),
         ),
     ] = False,
@@ -555,9 +544,7 @@ def models(
                 f"Skipped embedding-only: {', '.join(discovery.skipped_embedding)}"
             )
         if discovery.skipped_remote:
-            skipped_lines.append(
-                f"Skipped remote/cloud: {', '.join(discovery.skipped_remote)}"
-            )
+            skipped_lines.append(f"Skipped remote/cloud: {', '.join(discovery.skipped_remote)}")
         extra = ("\n" + "\n".join(skipped_lines)) if skipped_lines else ""
         console.print(
             Panel(
@@ -579,7 +566,7 @@ def models(
     table.add_column("Notes", no_wrap=True)
 
     for entry in discovery.models:
-        size_gb = f"{entry.size_bytes / (1024 ** 3):.2f}" if entry.size_bytes else "-"
+        size_gb = f"{entry.size_bytes / (1024**3):.2f}" if entry.size_bytes else "-"
         ctx = str(entry.context_length) if entry.context_length else "-"
         caps = ", ".join(str(c) for c in entry.capabilities)
         note = "single-model fallback" if entry.is_fallback else ""
@@ -597,13 +584,9 @@ def models(
     if discovery.skipped_embedding or discovery.skipped_remote:
         notes: list[str] = []
         if discovery.skipped_embedding:
-            notes.append(
-                f"Skipped embedding-only: {', '.join(discovery.skipped_embedding)}"
-            )
+            notes.append(f"Skipped embedding-only: {', '.join(discovery.skipped_embedding)}")
         if discovery.skipped_remote:
-            notes.append(
-                f"Skipped remote/cloud: {', '.join(discovery.skipped_remote)}"
-            )
+            notes.append(f"Skipped remote/cloud: {', '.join(discovery.skipped_remote)}")
         console.print(Panel("\n".join(notes), title="Filtered Models", border_style="blue"))
 
 
@@ -634,8 +617,7 @@ def stats(
     if not db_path.is_file():
         console.print(
             Panel(
-                f"No telemetry database found at {db_path}.\n"
-                "No ZeroToken runs recorded yet.",
+                f"No telemetry database found at {db_path}.\nNo ZeroToken runs recorded yet.",
                 title="ZeroToken Stats",
                 border_style="blue",
             )
@@ -899,83 +881,36 @@ def bench(
     """Run the reproducible coding benchmark harness and write Markdown + CSV reports."""
     repo_path = repo.resolve()
     config = _load_cli_config(config_file, repo_path)
-
-    if max_minutes is not None and max_minutes <= 0:
-        console.print(
-            Panel(
-                "--max-minutes must be greater than 0.",
-                title="Benchmark Configuration Error",
-                border_style="red",
-            )
-        )
-        raise typer.Exit(code=1)
-
-    try:
-        loaded_suite = load_benchmark_suite(suite)
-        parsed_modes = parse_modes(modes)
-        selected = select_tasks(loaded_suite, task_ids_raw=tasks, limit=limit)
-    except (FileNotFoundError, ValueError) as exc:
-        console.print(Panel(str(exc), title="Benchmark Configuration Error", border_style="red"))
-        raise typer.Exit(code=1) from exc
-
-    completed_keys: set[tuple[str, str, int]] = set()
-    if resume is not None and resume.is_file():
-        try:
-            _, prior = load_benchmark_csv(resume)
-            completed_keys = {(r.task_id, r.mode, r.repeat) for r in prior}
-        except (OSError, ValueError):
-            completed_keys = set()
-
-    est = estimate_benchmark_cloud_calls(
-        selected,
-        parsed_modes,
+    execute_bench_cli(
+        suite=suite,
+        modes=modes,
+        tasks=tasks,
+        limit=limit,
+        output=output,
+        resume=resume,
+        keep_workdirs=keep_workdirs,
         repeats=repeats,
+        yes=yes,
+        max_minutes=max_minutes,
+        repo=repo_path,
+        config_file=config_file,
+        console=console,
         config=config,
-        completed_keys=completed_keys,  # type: ignore[arg-type]
-    )
-    breakdown_str = ", ".join(
-        f"{m}: {lo}-{hi}" for m, (lo, hi) in est.breakdown.items()
-    )
-    est_lines = [
-        f"Tasks: {len(selected)} | Modes: {', '.join(parsed_modes)} | Repeats: {repeats} "
-        f"(pending runs: {est.pending_runs}/{est.total_runs})",
-        f"Estimated Cloud CLI Calls: {est.min_calls}–{est.max_calls} ({breakdown_str})",
-    ]
-    if max_minutes is not None:
-        est_lines.append(f"Wall-clock budget: {max_minutes:.1f} min")
-    if keep_workdirs:
-        est_lines.append("Keep workdirs: enabled")
-    console.print(
-        Panel("\n".join(est_lines), title="Benchmark Pre-Run Estimate", border_style="blue")
+        runner_cls=BenchmarkRunner,
     )
 
-    has_cloud_mode = any(m in ("hybrid", "cloud") for m in parsed_modes)
-    if not yes and has_cloud_mode and est.max_calls > 0:
-        if not typer.confirm("Proceed with benchmark run?", default=False):
-            console.print("Benchmark cancelled.")
-            raise typer.Exit(code=0)
 
-    bench_runner = BenchmarkRunner(config=config, console=console)
+def _is_loopback_host(host: str) -> bool:
+    """Return True only when `host` refers to a local loopback interface."""
+    normalized = host.strip().lower()
+    if normalized.startswith("[") and normalized.endswith("]"):
+        normalized = normalized[1:-1]
+    if normalized == "localhost":
+        return True
     try:
-        report = asyncio.run(
-            bench_runner.run(
-                loaded_suite,
-                suite_path=suite.resolve(),
-                modes=parsed_modes,
-                task_ids=[t.id for t in selected],
-                limit=limit,
-                output_dir=output,
-                resume_csv=resume,
-                repeats=repeats,
-                keep_workdirs=keep_workdirs,
-                max_minutes=max_minutes,
-            )
-        )
-    except (FileNotFoundError, ValueError, RuntimeError) as exc:
-        console.print(Panel(str(exc), title="Benchmark Error", border_style="red"))
-        raise typer.Exit(code=1) from exc
-
-    render_benchmark_rich(console, report)
+        return ipaddress.ip_address(normalized).is_loopback
+    except ValueError:
+        return False
 
 
 def _has_ui_dependencies() -> bool:
@@ -1008,6 +943,16 @@ def ui(
         bool,
         typer.Option("--no-browser", help="Do not auto-open the web browser."),
     ] = False,
+    allow_remote_unsafe: Annotated[
+        bool,
+        typer.Option(
+            "--allow-remote-unsafe",
+            help=(
+                "Explicitly allow binding outside loopback interfaces "
+                "(127.0.0.1 / localhost / ::1). Always enforces the per-launch auth token."
+            ),
+        ),
+    ] = False,
 ) -> None:
     """Launch the local ZeroToken desktop-style web UI server."""
     if not _has_ui_dependencies():
@@ -1022,6 +967,20 @@ def ui(
         )
         raise typer.Exit(code=1)
 
+    if not _is_loopback_host(host) and not allow_remote_unsafe:
+        console.print(
+            Panel(
+                f"Refusing to bind ZeroToken Web UI to non-loopback host {host!r}.\n\n"
+                "The Web UI executes local commands and edits repository configuration.\n"
+                "Bind to 127.0.0.1, localhost, or ::1 (default), or pass --allow-remote-unsafe\n"
+                "explicitly if you understand the risk (the per-launch auth token is always "
+                "required).",
+                title="Remote UI Binding Blocked",
+                border_style="red",
+            )
+        )
+        raise typer.Exit(code=1)
+
     repo_path = repo.resolve()
     _load_cli_config(config_file, repo_path)
 
@@ -1029,24 +988,40 @@ def ui(
 
     from zerotoken.ui.server import create_app
 
+    auth_token = secrets.token_urlsafe(32)
     fastapi_app = create_app(
         repo_path=repo_path,
         config_path=config_file.resolve() if config_file is not None else None,
+        auth_token=auth_token,
+        allow_remote=allow_remote_unsafe,
     )
     browser_host = "127.0.0.1" if host in ("0.0.0.0", "::") else host
     url = f"http://{browser_host}:{port}"
+    panel_lines = [
+        f"URL:  {url}",
+        f"Repo: {repo_path}",
+    ]
+    if allow_remote_unsafe:
+        panel_lines.extend(
+            [
+                "",
+                "WARNING: Remote binding enabled (--allow-remote-unsafe).",
+                f"Auth Token (X-ZeroToken-Token): {auth_token}",
+                f"Authenticated UI URL: {url}/?token={auth_token}",
+            ]
+        )
+    panel_lines.extend(["", "Press Ctrl+C to stop the local server."])
     console.print(
         Panel(
-            f"URL:  {url}\n"
-            f"Repo: {repo_path}\n\n"
-            "Press Ctrl+C to stop the local server.",
+            "\n".join(panel_lines),
             title=f"ZeroToken Local UI (v{__version__})",
-            border_style="green",
+            border_style="yellow" if allow_remote_unsafe else "green",
         )
     )
 
     if not no_browser:
-        timer = threading.Timer(0.6, webbrowser.open, args=(url,))
+        open_url = f"{url}/?token={auth_token}" if allow_remote_unsafe else url
+        timer = threading.Timer(0.6, webbrowser.open, args=(open_url,))
         timer.daemon = True
         timer.start()
 

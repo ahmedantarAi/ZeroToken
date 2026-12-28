@@ -79,9 +79,7 @@ def _is_test_rel_path(rel_path: str) -> bool:
     if not name.endswith(".py"):
         return False
     return (
-        norm.lower().startswith("tests/")
-        or name.startswith("test_")
-        or name.endswith("_test.py")
+        norm.lower().startswith("tests/") or name.startswith("test_") or name.endswith("_test.py")
     )
 
 
@@ -462,9 +460,7 @@ class LocalWorker:
             seen_edit_fingerprints.add(fingerprint)
 
             if any(_REDACTED_MARKER in edit.replace for edit in worker_output.edits):
-                last_error = (
-                    f"Rejected edit containing redaction placeholder {_REDACTED_MARKER!r}."
-                )
+                last_error = f"Rejected edit containing redaction placeholder {_REDACTED_MARKER!r}."
                 last_failed_attempt = fingerprint[:1500]
                 last_failed_error_trace = last_error
                 attempt_summaries.append(_trim_summary_line(attempts, last_error))

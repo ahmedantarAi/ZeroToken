@@ -591,9 +591,7 @@ class EvidenceReviewer:
                 await self._record_event(run_id, deferred)
                 responses.append(deferred)
 
-            confirmed = [
-                r for r in responses if r.verdict in ("confirmed", "rebuttal_rejected")
-            ]
+            confirmed = [r for r in responses if r.verdict in ("confirmed", "rebuttal_rejected")]
             if confirmed:
                 run_changed = changed_files_for_transactions(self.repo_root, committed_txs)
                 fix_subtask = _review_fix_subtask(

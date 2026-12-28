@@ -71,9 +71,7 @@ def test_validate_rebuttal_edge_cases(tmp_path: Path) -> None:
         explanation="Lines 1-2 already add a and b.",
     )
     assert (
-        validate_rebuttal(
-            ok_window, issue, tmp_path, verif, expected_index=0, context_lines=4
-        )
+        validate_rebuttal(ok_window, issue, tmp_path, verif, expected_index=0, context_lines=4)
         is None
     )
 
@@ -85,9 +83,7 @@ def test_validate_rebuttal_edge_cases(tmp_path: Path) -> None:
         explanation="Matches lines 1-2 in workspace.",
     )
     assert (
-        validate_rebuttal(
-            ok_prefixed, issue, tmp_path, verif, expected_index=0, context_lines=4
-        )
+        validate_rebuttal(ok_prefixed, issue, tmp_path, verif, expected_index=0, context_lines=4)
         is None
     )
 
@@ -140,12 +136,15 @@ def test_validate_rebuttal_edge_cases(tmp_path: Path) -> None:
         evidence_quote="def distant_unrelated_helper() -> str:",
         explanation="Exists in file but outside L2 evidence window.",
     )
-    assert "evidence window" in (
-        validate_rebuttal(
-            outside_window, issue, tmp_path, verif, expected_index=0, context_lines=4
-        )
-        or ""
-    ).lower()
+    assert (
+        "evidence window"
+        in (
+            validate_rebuttal(
+                outside_window, issue, tmp_path, verif, expected_index=0, context_lines=4
+            )
+            or ""
+        ).lower()
+    )
 
     # Without a valid line_hint (None or out-of-bounds), file quotes fail; verif quotes pass
     no_hint_issue = ReviewIssue(
@@ -156,13 +155,9 @@ def test_validate_rebuttal_edge_cases(tmp_path: Path) -> None:
         suggested_fix="Verify",
     )
     assert (
-        validate_rebuttal(ok_window, no_hint_issue, tmp_path, verif, expected_index=0)
-        is not None
+        validate_rebuttal(ok_window, no_hint_issue, tmp_path, verif, expected_index=0) is not None
     )
-    assert (
-        validate_rebuttal(ok_verif, no_hint_issue, tmp_path, verif, expected_index=0)
-        is None
-    )
+    assert validate_rebuttal(ok_verif, no_hint_issue, tmp_path, verif, expected_index=0) is None
 
     oob_hint_issue = ReviewIssue(
         severity="blocking",
@@ -172,13 +167,9 @@ def test_validate_rebuttal_edge_cases(tmp_path: Path) -> None:
         suggested_fix="Verify",
     )
     assert (
-        validate_rebuttal(ok_window, oob_hint_issue, tmp_path, verif, expected_index=0)
-        is not None
+        validate_rebuttal(ok_window, oob_hint_issue, tmp_path, verif, expected_index=0) is not None
     )
-    assert (
-        validate_rebuttal(ok_verif, oob_hint_issue, tmp_path, verif, expected_index=0)
-        is None
-    )
+    assert validate_rebuttal(ok_verif, oob_hint_issue, tmp_path, verif, expected_index=0) is None
 
     # Fabricated quote rejected
     fake = EvidenceRebuttal(
@@ -301,29 +292,45 @@ def test_gather_issue_evidence_and_review_fix_subtask_paths(tmp_path: Path) -> N
 def test_should_run_review_and_redact_secrets_and_multi_tx_diff(tmp_path: Path) -> None:
     """Verify tier gating, secret redaction patterns, and earliest-original multi-tx diff."""
     cfg = ZeroTokenConfig()
-    assert should_run_review(
-        ComplexityTier.LOCAL_ONLY, no_review=False, force_review=True, config=cfg.review
-    )[0] is False
-    assert should_run_review(
-        ComplexityTier.SINGLE_CLI_HYBRID, no_review=False, force_review=False, config=cfg.review
-    )[0] is False
-    assert should_run_review(
-        ComplexityTier.SINGLE_CLI_HYBRID, no_review=False, force_review=True, config=cfg.review
-    )[0] is True
-    assert should_run_review(
-        ComplexityTier.DUAL_CLI_COUNCIL, no_review=False, force_review=False, config=cfg.review
-    )[0] is True
-    assert should_run_review(
-        ComplexityTier.DUAL_CLI_COUNCIL, no_review=True, force_review=True, config=cfg.review
-    )[0] is False
+    assert (
+        should_run_review(
+            ComplexityTier.LOCAL_ONLY, no_review=False, force_review=True, config=cfg.review
+        )[0]
+        is False
+    )
+    assert (
+        should_run_review(
+            ComplexityTier.SINGLE_CLI_HYBRID, no_review=False, force_review=False, config=cfg.review
+        )[0]
+        is False
+    )
+    assert (
+        should_run_review(
+            ComplexityTier.SINGLE_CLI_HYBRID, no_review=False, force_review=True, config=cfg.review
+        )[0]
+        is True
+    )
+    assert (
+        should_run_review(
+            ComplexityTier.DUAL_CLI_COUNCIL, no_review=False, force_review=False, config=cfg.review
+        )[0]
+        is True
+    )
+    assert (
+        should_run_review(
+            ComplexityTier.DUAL_CLI_COUNCIL, no_review=True, force_review=True, config=cfg.review
+        )[0]
+        is False
+    )
 
+    synthetic_google_key = "".join(["AI", "za", "Sy", "TestFixture", "0" * 22])
     sample = (
         "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA12345\n-----END RSA PRIVATE KEY-----\n"
         "aws=AKIAIOSFODNN7EXAMPLE\n"
         "gh=ghp_1234567890abcdef1234567890abcdef1234\n"
         "ant=sk-ant-api03-abcdefghijklmnopqrstuvwxyz123456\n"
         "oai=sk-proj-abcdefghijklmnopqrstuvwxyz123456\n"
-        "goog=AIzaSyDaGmWKa4JsXZ-HjGw7ISLn_3namBGt689\n"
+        f"goog={synthetic_google_key}\n"
         "jwt=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlF\n"
         "Authorization: Bearer abcdef1234567890abcdef\n"
         'db_password = "supersecretvalue123"\n'

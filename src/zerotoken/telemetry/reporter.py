@@ -110,8 +110,7 @@ def render_run_report(console: Console, result: OrchestratorResult) -> None:
     if result.council is not None or result.reused_cached_plan:
         if result.reused_cached_plan:
             council_text = (
-                f"Mode: cached_plan (0 cloud calls)\n"
-                f"Plan cache: {result.plan_cache_path}"
+                f"Mode: cached_plan (0 cloud calls)\nPlan cache: {result.plan_cache_path}"
             )
         else:
             assert result.council is not None
@@ -169,9 +168,7 @@ def render_run_report(console: Console, result: OrchestratorResult) -> None:
                 str(sub.attempts),
                 "yes" if sub.escalated else "no",
                 str(sub.prompt_tokens + sub.completion_tokens),
-                escape(
-                    sub.last_error or ", ".join(sub.modified_files + sub.created_files) or "ok"
-                ),
+                escape(sub.last_error or ", ".join(sub.modified_files + sub.created_files) or "ok"),
             )
         console.print(sub_table)
 
@@ -187,9 +184,7 @@ def render_run_report(console: Console, result: OrchestratorResult) -> None:
             esc_lines.append(
                 f"- {esc.subtask_id} via {esc.cli_name} -> {status_tag}: {escape(detail)}"
             )
-        console.print(
-            Panel("\n".join(esc_lines), title="Cloud Escalations", border_style="blue")
-        )
+        console.print(Panel("\n".join(esc_lines), title="Cloud Escalations", border_style="blue"))
 
     if result.review is not None and (
         result.review.status != "skipped" or int(result.decision.tier) >= 2

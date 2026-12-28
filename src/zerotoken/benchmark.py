@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import csv
 import hashlib
 import json
@@ -19,6 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Literal
 
+import typer
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from rich.console import Console
@@ -27,7 +29,7 @@ from rich.table import Table
 
 from zerotoken.cli_adapters import discover_available_adapters
 from zerotoken.cli_adapters.base import BaseCLIAdapter, CLIAdapterError
-from zerotoken.config import VerifierConfig, ZeroTokenConfig
+from zerotoken.config import VerifierConfig, ZeroTokenConfig, load_config
 from zerotoken.context.skeleton import build_repo_skeleton, collect_repo_files
 from zerotoken.council.debate import invoke_with_failover
 from zerotoken.local.ollama_client import OllamaClient
@@ -70,9 +72,7 @@ _ORACLE_SKIP_DIRS: frozenset[str] = frozenset(
 )
 _OMISSION_LINE_RE = re.compile(r"^\.\.\.\s*\[\d+\s+earlier line\(s\) omitted\]\s*\.\.\.$")
 _PYTEST_SUMMARY_LINE_RE = re.compile(r"\bin\s+\d+(?:\.\d+)?s\b")
-_PYTEST_SKIP_OR_XFAIL_RE = re.compile(
-    r"\b([1-9]\d*)\s+(skipped|xfailed)\b", flags=re.IGNORECASE
-)
+_PYTEST_SKIP_OR_XFAIL_RE = re.compile(r"\b([1-9]\d*)\s+(skipped|xfailed)\b", flags=re.IGNORECASE)
 _SEPARATOR_LINE_RE = re.compile(r"^[=\-_~*#.\s]+$")
 _WARNING_NOISE_RE = re.compile(
     r"(warnings?\s+summary|DeprecationWarning|UserWarning|PytestWarning|"
@@ -105,9 +105,7 @@ def _is_test_rel_path(rel_path: str) -> bool:
     if not name.endswith(".py"):
         return False
     return (
-        norm.lower().startswith("tests/")
-        or name.startswith("test_")
-        or name.endswith("_test.py")
+        norm.lower().startswith("tests/") or name.startswith("test_") or name.endswith("_test.py")
     )
 
 
@@ -199,9 +197,7 @@ class BenchmarkTask(BaseModel):
 
         test_files = sorted(rel for rel in self.files if _is_test_rel_path(rel))
         if not test_files:
-            raise ValueError(
-                f"Task {self.id!r} must include at least one automated pytest file"
-            )
+            raise ValueError(f"Task {self.id!r} must include at least one automated pytest file")
 
         if not self.protected_test_files:
             self.protected_test_files = test_files
@@ -405,9 +401,7 @@ def estimate_benchmark_cloud_calls(
                             if cfg.review.tier3_enabled and cfg.limits.max_review_rounds >= 1
                             else 0
                         )
-                        rev_max = (
-                            cfg.limits.max_review_rounds if cfg.review.tier3_enabled else 0
-                        )
+                        rev_max = cfg.limits.max_review_rounds if cfg.review.tier3_enabled else 0
                         c_min = 1 + critique_min + rev_min
                         c_max = 1 + (2 * cfg.limits.max_debate_rounds) + max_esc + rev_max
                 min_total += c_min
@@ -646,9 +640,7 @@ async def run_ground_truth_verification(
     try:
         exe, args, runner_kind, _ = parse_verification_command(task.verification_cmd, root)
     except VerificationEnvironmentError:
-        base, parsed_args, runner_kind = validate_verification_command_syntax(
-            task.verification_cmd
-        )
+        base, parsed_args, runner_kind = validate_verification_command_syntax(task.verification_cmd)
         if base != "pytest":
             raise
         exe = sys.executable
@@ -930,11 +922,7 @@ def _compute_savings_for_group(
 
     mode_src = _aggregate_token_sources([r.token_source for r, _ in matched])
     cloud_src = _aggregate_token_sources([c.token_source for _, c in matched])
-    mismatch = (
-        mode_src != "none"
-        and cloud_src != "none"
-        and mode_src != cloud_src
-    )
+    mismatch = mode_src != "none" and cloud_src != "none" and mode_src != cloud_src
     return savings, mismatch
 
 
@@ -973,9 +961,7 @@ def compute_summaries(
                 savings_source_mismatch=mismatch,
                 local_calls=sum(r.local_calls for r in rows),
                 local_tokens=sum(r.local_tokens for r in rows),
-                avg_latency_sec=(
-                    sum(r.duration_sec for r in rows) / total if total else 0.0
-                ),
+                avg_latency_sec=(sum(r.duration_sec for r in rows) / total if total else 0.0),
                 vram_swaps=sum(r.vram_swaps for r in rows),
                 escalations=sum(r.escalations for r in rows),
             )
@@ -1063,8 +1049,7 @@ def render_benchmark_markdown(report: BenchmarkReport) -> str:
             "| Mode | Pass Rate | Cloud Calls | Est. Cloud Tokens | Cloud Tokens / Solved | "
             "Token Source | Real Cloud Savings % | Local Tokens | Avg Latency (s) | "
             "VRAM Swaps | Escalations | Repeats |",
-            "| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | "
-            "---: | ---: | ---: |",
+            "| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
         ]
     )
     for ms in report.mode_summaries:
@@ -1212,17 +1197,8 @@ def _result_to_csv_row(
 ) -> dict[str, object]:
     savings_str = ""
     cloud_row = _lookup_cloud_row(r, cloud_by_key)
-    if (
-        r.passed
-        and cloud_row is not None
-        and cloud_row.passed
-        and cloud_row.est_cloud_tokens > 0
-    ):
-        pct = (
-            (cloud_row.est_cloud_tokens - r.est_cloud_tokens)
-            / cloud_row.est_cloud_tokens
-            * 100.0
-        )
+    if r.passed and cloud_row is not None and cloud_row.passed and cloud_row.est_cloud_tokens > 0:
+        pct = (cloud_row.est_cloud_tokens - r.est_cloud_tokens) / cloud_row.est_cloud_tokens * 100.0
         savings_str = f"{pct:.2f}"
     return {
         "run_id": run_id,
@@ -1441,8 +1417,7 @@ def render_benchmark_rich(console: Console, report: BenchmarkReport) -> None:
             Panel(
                 "\n".join(mismatch_lines),
                 title=(
-                    "Oracle Mismatch Warning "
-                    "(orchestrator_passed=True, ground_truth_passed=False)"
+                    "Oracle Mismatch Warning (orchestrator_passed=True, ground_truth_passed=False)"
                 ),
                 border_style="yellow",
             )
@@ -1545,9 +1520,9 @@ class BenchmarkRunner:
             token_source=summarize_token_source(res.cloud_metrics),
             local_calls=summary.local_calls if summary is not None else 0,
             local_tokens=summary.local_tokens if summary is not None else 0,
-            duration_sec=summary.duration_sec if summary is not None else (
-                time.perf_counter() - started
-            ),
+            duration_sec=summary.duration_sec
+            if summary is not None
+            else (time.perf_counter() - started),
             vram_swaps=summary.vram_swaps if summary is not None else 0,
             escalations=summary.escalations if summary is not None else 0,
             review_outcome=summary.review_outcome if summary is not None else "skipped",
@@ -1666,9 +1641,7 @@ class BenchmarkRunner:
 
                     if self.console is not None:
                         rep_label = (
-                            f" [dim](repeat {repeat_idx}/{repeats})[/dim]"
-                            if repeats > 1
-                            else ""
+                            f" [dim](repeat {repeat_idx}/{repeats})[/dim]" if repeats > 1 else ""
                         )
                         self.console.print(
                             f"[bold cyan][{step_idx}/{total_steps}][/bold cyan] "
@@ -1766,3 +1739,109 @@ class BenchmarkRunner:
             report.markdown_path = str(md_path)
 
         return report
+
+
+def execute_bench_cli(
+    *,
+    suite: Path,
+    modes: str,
+    tasks: str | None,
+    limit: int | None,
+    output: Path,
+    resume: Path | None,
+    keep_workdirs: bool,
+    repeats: int,
+    yes: bool,
+    max_minutes: float | None,
+    repo: Path,
+    config_file: Path | None,
+    console: Console | None = None,
+    config: ZeroTokenConfig | None = None,
+    runner_cls: type[BenchmarkRunner] = BenchmarkRunner,
+) -> BenchmarkReport:
+    """Shared execution body for both `zt bench` and standalone `benchmarks/runner.py`."""
+    active_console = console or Console()
+    repo_path = repo.resolve()
+
+    if max_minutes is not None and max_minutes <= 0:
+        active_console.print(
+            Panel(
+                "--max-minutes must be greater than 0.",
+                title="Benchmark Configuration Error",
+                border_style="red",
+            )
+        )
+        raise typer.Exit(code=1)
+
+    try:
+        active_config = (
+            config
+            if config is not None
+            else load_config(config_path=config_file, repo_root=repo_path)
+        )
+        loaded_suite = load_benchmark_suite(suite)
+        parsed_modes = parse_modes(modes)
+        selected = select_tasks(loaded_suite, task_ids_raw=tasks, limit=limit)
+    except (FileNotFoundError, ValueError) as exc:
+        active_console.print(
+            Panel(str(exc), title="Benchmark Configuration Error", border_style="red")
+        )
+        raise typer.Exit(code=1) from exc
+
+    completed_keys: set[tuple[str, BenchmarkMode, int]] = set()
+    if resume is not None and resume.is_file():
+        try:
+            _, prior = load_benchmark_csv(resume)
+            completed_keys = {(r.task_id, r.mode, r.repeat) for r in prior}
+        except (OSError, ValueError):
+            completed_keys = set()
+
+    est = estimate_benchmark_cloud_calls(
+        selected,
+        parsed_modes,
+        repeats=repeats,
+        config=active_config,
+        completed_keys=completed_keys,
+    )
+    breakdown_str = ", ".join(f"{m}: {lo}-{hi}" for m, (lo, hi) in est.breakdown.items())
+    est_lines = [
+        f"Tasks: {len(selected)} | Modes: {', '.join(parsed_modes)} | Repeats: {repeats} "
+        f"(pending runs: {est.pending_runs}/{est.total_runs})",
+        f"Estimated Cloud CLI Calls: {est.min_calls}–{est.max_calls} ({breakdown_str})",
+    ]
+    if max_minutes is not None:
+        est_lines.append(f"Wall-clock budget: {max_minutes:.1f} min")
+    if keep_workdirs:
+        est_lines.append("Keep workdirs: enabled")
+    active_console.print(
+        Panel("\n".join(est_lines), title="Benchmark Pre-Run Estimate", border_style="blue")
+    )
+
+    has_cloud_mode = any(m in ("hybrid", "cloud") for m in parsed_modes)
+    if not yes and has_cloud_mode and est.max_calls > 0:
+        if not typer.confirm("Proceed with benchmark run?", default=False):
+            active_console.print("Benchmark cancelled.")
+            raise typer.Exit(code=0)
+
+    bench_runner = runner_cls(config=active_config, console=active_console)
+    try:
+        report = asyncio.run(
+            bench_runner.run(
+                loaded_suite,
+                suite_path=suite.resolve(),
+                modes=parsed_modes,
+                task_ids=[t.id for t in selected],
+                limit=limit,
+                output_dir=output,
+                resume_csv=resume,
+                repeats=repeats,
+                keep_workdirs=keep_workdirs,
+                max_minutes=max_minutes,
+            )
+        )
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        active_console.print(Panel(str(exc), title="Benchmark Error", border_style="red"))
+        raise typer.Exit(code=1) from exc
+
+    render_benchmark_rich(active_console, report)
+    return report

@@ -361,9 +361,7 @@ def build_repo_skeleton(
     """Build a token-budgeted AST/symbol skeleton of `repo_root`."""
     root = repo_root.resolve()
     prompt_words = {w.lower() for w in _WORD_RE.findall(task_prompt)}
-    effective_recent = (
-        recent_files if recent_files is not None else detect_git_recent_files(root)
-    )
+    effective_recent = recent_files if recent_files is not None else detect_git_recent_files(root)
 
     candidates = collect_repo_files(root)
     candidates.sort(key=lambda rel: _score_file(rel, prompt_words, effective_recent))

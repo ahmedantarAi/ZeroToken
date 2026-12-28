@@ -167,7 +167,7 @@ async def test_cross_model_hard_cap_at_round_2_and_critic_failover(tmp_path: Pat
     assert res.converged is False
     assert res.plan.summary == "V3"
     assert len(gemini.calls) == 3  # V1 + Rev1 + Rev2
-    assert len(codex.calls) == 2   # Round 1 + Round 2
+    assert len(codex.calls) == 2  # Round 1 + Round 2
 
     # Critic failure in Cross-Model Mode falls back cleanly to Single-CLI Adversarial Mode
     db_fb = TelemetryDB(tmp_path / ".zerotoken" / "failover.db")

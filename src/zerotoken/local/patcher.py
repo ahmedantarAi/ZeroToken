@@ -289,8 +289,7 @@ def _match_and_replace_once(
     for idx in range(0, len(content_lines) - win_len + 1):
         window = content_lines[idx : idx + win_len]
         dedented_window = [
-            line if line.strip() else ""
-            for line in textwrap.dedent("\n".join(window)).splitlines()
+            line if line.strip() else "" for line in textwrap.dedent("\n".join(window)).splitlines()
         ]
         if dedented_window == dedented_search:
             matched_indices.append(idx)
@@ -341,9 +340,7 @@ def _apply_search_replace(
             return fallback_attempt
 
     closest = _closest_match_diagnostic(norm_content, norm_search)
-    raise PatchMatchError(
-        f"Search block not found in {file_path!r}.\nClosest regions:\n{closest}"
-    )
+    raise PatchMatchError(f"Search block not found in {file_path!r}.\nClosest regions:\n{closest}")
 
 
 @dataclass
@@ -446,9 +443,7 @@ def changed_files_for_transactions(
     for tx in txs:
         if tx.rolled_back:
             continue
-        for rel in (
-            tx.result.modified_files + tx.result.created_files + tx.result.deleted_files
-        ):
+        for rel in tx.result.modified_files + tx.result.created_files + tx.result.deleted_files:
             paths.add(rel.replace("\\", "/"))
     return sorted(paths)
 
@@ -548,9 +543,7 @@ def restore_run_snapshot(
     snap_dir = base_state / "snapshots" / safe_run_id
     manifest_path = snap_dir / "manifest.json"
     if not snap_dir.is_dir() or not manifest_path.is_file():
-        raise FileNotFoundError(
-            f"No snapshot found for run_id {safe_run_id!r} at {snap_dir}"
-        )
+        raise FileNotFoundError(f"No snapshot found for run_id {safe_run_id!r} at {snap_dir}")
 
     try:
         raw_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -571,9 +564,7 @@ def restore_run_snapshot(
                 continue
             expected_hash = post_run_hashes[rel_posix]
             target_path = resolve_safe_repo_path(root, rel_posix)
-            actual_hash = (
-                _sha256_bytes(target_path.read_bytes()) if target_path.is_file() else None
-            )
+            actual_hash = _sha256_bytes(target_path.read_bytes()) if target_path.is_file() else None
             if actual_hash != expected_hash:
                 drifted_files.append(rel_posix)
         if drifted_files:
@@ -661,10 +652,7 @@ class SafePatcher:
         effective_snapshot_dir: Path | None = None
         if persist_snapshots:
             effective_snapshot_dir = snapshot_dir or (
-                self.repo_root
-                / ".zerotoken"
-                / "snapshots"
-                / (self.run_id or uuid.uuid4().hex[:12])
+                self.repo_root / ".zerotoken" / "snapshots" / (self.run_id or uuid.uuid4().hex[:12])
             )
 
         result = PatchResult(
@@ -692,9 +680,7 @@ class SafePatcher:
 
                 if block.action == "create":
                     if target_path.exists():
-                        raise PatchError(
-                            f"Cannot create {block.file_path!r}: file already exists"
-                        )
+                        raise PatchError(f"Cannot create {block.file_path!r}: file already exists")
                     self._record_snapshot(tx, target_path, rel_posix, None)
                     self._track_missing_parents(tx, target_path)
                     norm_content = _normalize_newlines(block.replace)
@@ -711,9 +697,7 @@ class SafePatcher:
 
                 if block.action == "delete":
                     if not target_path.is_file():
-                        raise PatchError(
-                            f"Cannot delete {block.file_path!r}: file does not exist"
-                        )
+                        raise PatchError(f"Cannot delete {block.file_path!r}: file does not exist")
                     original_bytes = target_path.read_bytes()
                     self._record_snapshot(tx, target_path, rel_posix, original_bytes)
                     _unlink_with_retry(target_path)
@@ -788,7 +772,5 @@ class SafePatcher:
         except Exception as exc:
             rb_errors = tx.rollback()
             if rb_errors:
-                raise PatchError(
-                    f"{exc} (rollback warnings: {'; '.join(rb_errors)})"
-                ) from exc
+                raise PatchError(f"{exc} (rollback warnings: {'; '.join(rb_errors)})") from exc
             raise

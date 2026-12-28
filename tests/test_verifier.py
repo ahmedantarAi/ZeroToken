@@ -90,12 +90,43 @@ def test_parse_verification_command_allowlist_and_venv_preference(
     for unsafe in (
         "pytest && rm -rf .",
         "pytest; echo pwn",
+        "npm test -- & calc",
+        "npm test %COMSPEC%",
+        "npm test ^calc",
         "python -c 'import os'",
         "bash -c ls",
         "npm install evil",
+        "mvn",
+        "mvn -B",
+        "mvn exec:exec",
+        "mvn test -Dexec.executable=calc",
+        "mvn clean install",
+        "mvn -f evil.xml test",
     ):
         with pytest.raises(VerificationCommandError):
             parse_verification_command(unsafe, tmp_path)
+
+    # Safe mvn goals are accepted while .cmd/.bat unsafe argv quotes are rejected
+    monkeypatch.setattr(
+        "zerotoken.verifier.gate.resolve_windows_executable",
+        lambda name: r"C:\Tools\mvn.CMD" if name == "mvn" else None,
+    )
+    mvn_exe, mvn_args, mvn_kind, mvn_venv = parse_verification_command("mvn -B test", tmp_path)
+    assert mvn_exe == r"C:\Tools\mvn.CMD"
+    assert mvn_args == ["-B", "test"]
+    assert mvn_kind == "mvn"
+    assert mvn_venv is False
+
+    mvn_exe2, mvn_args2, _, _ = parse_verification_command("mvn -q compile verify", tmp_path)
+    assert mvn_exe2 == r"C:\Tools\mvn.CMD"
+    assert mvn_args2 == ["-q", "compile", "verify"]
+
+    monkeypatch.setattr(
+        "zerotoken.verifier.gate.resolve_windows_executable",
+        lambda name: r"C:\Tools\npm.cmd" if name == "npm" else None,
+    )
+    with pytest.raises(VerificationCommandError, match=r"\.CMD/\.BAT"):
+        parse_verification_command('npm test -- --grep=a"b', tmp_path)
 
     # Fallback outside .venv sets from_venv=False; missing runner raises EnvironmentError
     monkeypatch.setattr(
@@ -156,6 +187,8 @@ async def test_gate_ruff_blocking_rules_pytest_exit5_and_env_encoding(
 
     ruff_args = captured_calls[0][0]
     assert "--select" in ruff_args and "E9,F63,F7,F82" in ruff_args
+    sep_idx = ruff_args.index("--")
+    assert ruff_args[sep_idx + 1 :] == ("app.py",)
     env_passed = captured_calls[0][1]["env"]
     assert isinstance(env_passed, dict)
     assert env_passed["PYTHONUTF8"] == "1"
@@ -372,3 +405,67 @@ async def test_baseline_does_not_ignore_target_failing_test_and_warns_fallback(
             active_files=[],
             verification_cmd="pytest -q",
         )
+
+
+async def test_gate_enable_mypy_passes_fails_and_skips_when_missing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`verifier.enable_mypy` runs mypy on active Python files and degrades cleanly if missing."""
+    reset_fallback_warning_cache()
+    (tmp_path / "typed_mod.py").write_text("x: int = 1\n", encoding="utf-8")
+
+    invoked: list[tuple[object, ...]] = []
+
+    monkeypatch.setattr(
+        "zerotoken.verifier.gate.resolve_runner_executable",
+        lambda name, root: (f"C:\\venv\\{name}.exe", True),
+    )
+
+    # 1. Passing mypy
+    async def _mypy_pass(*args: object, **kwargs: object) -> _FakeSubprocess:
+        invoked.append(args)
+        return _FakeSubprocess(0, b"Success: no issues found\n", b"")
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", _mypy_pass)
+    res_pass = await run_verification_gate(
+        tmp_path,
+        active_files=["typed_mod.py"],
+        verification_cmd=None,
+        config=VerifierConfig(enable_ruff=False, enable_mypy=True),
+    )
+    assert res_pass.passed is True
+    assert res_pass.lint_ok is True
+    assert len(invoked) == 1
+    assert invoked[0] == ("C:\\venv\\mypy.exe", "--", "typed_mod.py")
+
+    # 2. Failing mypy blocks the gate
+    async def _mypy_fail(*args: object, **kwargs: object) -> _FakeSubprocess:
+        return _FakeSubprocess(1, b"typed_mod.py:1: error: Incompatible types\n", b"")
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", _mypy_fail)
+    res_fail = await run_verification_gate(
+        tmp_path,
+        active_files=["typed_mod.py"],
+        verification_cmd=None,
+        config=VerifierConfig(enable_ruff=False, enable_mypy=True),
+    )
+    assert res_fail.passed is False
+    assert res_fail.syntax_ok is True
+    assert res_fail.lint_ok is False
+    assert "mypy" in res_fail.error_summary.lower()
+    assert "Incompatible types" in res_fail.raw_output_tail
+
+    # 3. Missing mypy skips gracefully with a note
+    monkeypatch.setattr(
+        "zerotoken.verifier.gate.resolve_runner_executable",
+        lambda name, root: (None, False),
+    )
+    res_skip = await run_verification_gate(
+        tmp_path,
+        active_files=["typed_mod.py"],
+        verification_cmd=None,
+        config=VerifierConfig(enable_ruff=False, enable_mypy=True),
+    )
+    assert res_skip.passed is True
+    assert "mypy not found" in res_skip.raw_output_tail.lower()

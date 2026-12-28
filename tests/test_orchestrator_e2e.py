@@ -333,8 +333,7 @@ async def test_local_failure_cloud_escalation_success_and_rollback(
         if n == 2:
             return _fix_edit_json(
                 replace=(
-                    '    token = "sk-proj-abcdefghijklmnopqrstuvwxyz123456"\n'
-                    "    return a - b - 1"
+                    '    token = "sk-proj-abcdefghijklmnopqrstuvwxyz123456"\n    return a - b - 1'
                 )
             )
         return _fix_edit_json(replace="    return a + b")
