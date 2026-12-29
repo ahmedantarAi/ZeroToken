@@ -108,7 +108,7 @@ def resolve_safe_repo_path(repo_root: Path, rel_path: str) -> Path:
             raise PathContainmentError(
                 f"Windows reserved device name {seg!r} is forbidden: {rel_path!r}"
             )
-        if os.path.normcase(seg) in _FORBIDDEN_DIRS:
+        if seg.casefold() in _FORBIDDEN_DIRS:
             raise PathContainmentError(
                 f"Modifications inside protected directory {seg!r} are forbidden: {rel_path!r}"
             )
@@ -120,7 +120,7 @@ def resolve_safe_repo_path(repo_root: Path, rel_path: str) -> Path:
 
     rel_resolved = candidate.relative_to(root)
     for part in rel_resolved.parts:
-        if os.path.normcase(part) in _FORBIDDEN_DIRS:
+        if part.casefold() in _FORBIDDEN_DIRS:
             raise PathContainmentError(
                 f"Resolved path enters protected directory {part!r}: {rel_path!r}"
             )
