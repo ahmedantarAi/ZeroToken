@@ -532,8 +532,7 @@ async def test_benchmark_runner_e2e_three_modes_savings_and_reports(
                         action="edit",
                         search="    return price + (price * (percent / 100.0))",
                         replace=(
-                            "    # FIXED\n"
-                            "    return round(price - (price * (percent / 100.0)), 2)"
+                            "    # FIXED\n    return round(price - (price * (percent / 100.0)), 2)"
                         ),
                     )
                 ]
@@ -647,9 +646,7 @@ async def test_benchmark_runner_e2e_three_modes_savings_and_reports(
     assert by_mode["hybrid"].passed_tasks == 3
     assert by_mode["hybrid"].token_source == "mixed"
     assert by_mode["hybrid"].savings_source_mismatch is True
-    assert by_mode["hybrid"].real_cloud_savings_pct == pytest.approx(
-        (3300 - 1170) / 3300 * 100.0
-    )
+    assert by_mode["hybrid"].real_cloud_savings_pct == pytest.approx((3300 - 1170) / 3300 * 100.0)
     assert by_mode["hybrid"].vram_swaps >= 1
 
     assert by_mode["cloud"].passed_tasks == 3
@@ -907,6 +904,31 @@ def test_zt_bench_cli_flags_and_error_handling(
         app, ["bench", "--suite", str(tmp_path / "missing.yaml"), "--repo", str(tmp_path)]
     )
     assert res_missing_suite.exit_code == 1
+
+    # Standalone benchmarks.runner.cli shares the exact same CLI behavior
+    from benchmarks.runner import cli as standalone_bench_cli
+
+    res_standalone = runner.invoke(
+        standalone_bench_cli,
+        [
+            "--suite",
+            str(SUITE_PATH),
+            "--modes",
+            "local,hybrid",
+            "--tasks",
+            "t1_bugfix_discount,t2_refactor_csv_pipeline",
+            "--limit",
+            "2",
+            "--output",
+            str(out_dir),
+            "--repo",
+            str(tmp_path),
+            "--yes",
+        ],
+        env={"COLUMNS": "160"},
+    )
+    assert res_standalone.exit_code == 0, res_standalone.output
+    assert "Benchmark Pre-Run Estimate" in res_standalone.output
 
 
 @pytest.mark.slow

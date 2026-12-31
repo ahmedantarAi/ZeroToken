@@ -5,19 +5,23 @@ from __future__ import annotations
 import asyncio
 import difflib
 import hashlib
+import hmac
+import ipaddress
 import json
 import re
+import secrets
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 import aiosqlite
 import httpx
 import yaml
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -36,6 +40,7 @@ from zerotoken.benchmark import (
     render_benchmark_markdown,
     select_tasks,
 )
+from zerotoken.cli_adapters.base import _CMD_UNSAFE_CHARS
 from zerotoken.config import ZeroTokenConfig, load_config
 from zerotoken.local.ollama_client import OllamaClient
 from zerotoken.local.patcher import (
@@ -59,6 +64,11 @@ from zerotoken.telemetry.reporter import (
 
 _STATIC_INDEX = Path(__file__).resolve().parent / "static" / "index.html"
 _HUNK_HEADER_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$")
+_AUTH_HEADER_NAME = "X-ZeroToken-Token"
+_AUTH_TOKEN_PLACEHOLDER = "__ZEROTOKEN_AUTH_TOKEN__"
+_FORBIDDEN_REPO_DIRS = frozenset({".git", ".github", ".gitlab", ".circleci", ".vscode", ".husky"})
+_ALLOWED_UI_SUPERVISOR_EXECUTABLES = frozenset({"gemini", "codex", "claude"})
+_UNSAFE_UI_CLI_RE = re.compile(r"(?:&&|\|\||[;&%^|><`\n\r\x00]|\$\()")
 
 
 # ---------------------------------------------------------------------------
@@ -171,6 +181,8 @@ class UIServerState:
 
     repo_path: Path
     config_path: Path | None = None
+    auth_token: str = field(default_factory=lambda: secrets.token_urlsafe(32))
+    allow_remote: bool = False
     bench_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     bench_job: BenchmarkJobState = field(default_factory=BenchmarkJobState)
     bench_task: asyncio.Task[None] | None = None
@@ -184,11 +196,160 @@ class UIServerState:
         self.repo_path = self.repo_path.resolve()
         if self.config_path is not None:
             self.config_path = self.config_path.resolve()
+        if not self.auth_token:
+            self.auth_token = secrets.token_urlsafe(32)
 
 
 # ---------------------------------------------------------------------------
 # Security & Configuration Helpers
 # ---------------------------------------------------------------------------
+
+
+def _is_loopback_hostname(hostname: str) -> bool:
+    normalized = hostname.strip().lower()
+    if normalized.startswith("[") and normalized.endswith("]"):
+        normalized = normalized[1:-1]
+    if normalized == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(normalized).is_loopback
+    except ValueError:
+        return False
+
+
+def _parse_host_header(host_header: str) -> tuple[str, int | None] | None:
+    """Parse an HTTP `Host` header into `(hostname, port)` or return None if malformed."""
+    cleaned = host_header.strip()
+    if not cleaned or any(ch in cleaned for ch in (" ", "\t", "/", "\\", "@", "?", "#", "\x00")):
+        return None
+    try:
+        parsed = urlsplit(f"http://{cleaned}")
+        hostname = parsed.hostname
+        port = parsed.port
+    except ValueError:
+        return None
+    if not hostname or parsed.username is not None or parsed.password is not None or parsed.path:
+        return None
+    return hostname.lower(), port
+
+
+def _is_valid_origin_header(
+    origin_or_referer: str,
+    expected_host: tuple[str, int | None],
+    *,
+    allow_remote: bool,
+) -> bool:
+    """Validate an `Origin` or `Referer` header against loopback & same-host policy."""
+    cleaned = origin_or_referer.strip()
+    if not cleaned or cleaned.lower() == "null":
+        return False
+    try:
+        parsed = urlsplit(cleaned)
+        hostname = parsed.hostname
+        port = parsed.port
+    except ValueError:
+        return False
+    if parsed.scheme.lower() not in {"http", "https"} or not hostname:
+        return False
+    lowered_host = hostname.lower()
+    if not allow_remote and not _is_loopback_hostname(lowered_host):
+        return False
+    expected_hostname, expected_port = expected_host
+    if lowered_host != expected_hostname:
+        return False
+    if expected_port is not None and port is not None and port != expected_port:
+        return False
+    if (expected_port is None) != (port is None):
+        default_port = 443 if parsed.scheme.lower() == "https" else 80
+        if (expected_port or default_port) != (port or default_port):
+            return False
+    return True
+
+
+def _extract_request_token(request: Request, *, allow_query: bool = False) -> str:
+    header_tok = (request.headers.get(_AUTH_HEADER_NAME) or "").strip()
+    if header_tok:
+        return header_tok
+    auth_header = (request.headers.get("authorization") or "").strip()
+    if auth_header.lower().startswith("bearer "):
+        return auth_header[7:].strip()
+    if allow_query:
+        return (request.query_params.get("token") or "").strip()
+    return ""
+
+
+def _validate_ui_supervisor_clis(
+    existing_cfg: ZeroTokenConfig,
+    incoming_cfg: ZeroTokenConfig,
+) -> list[dict[str, Any]]:
+    """Reject arbitrary executable overrides in `supervisor_clis[].command` via Web UI."""
+    trusted_pairs: set[tuple[tuple[str, ...], tuple[str, ...]]] = {
+        (tuple(cli.command), tuple(cli.version_args)) for cli in existing_cfg.supervisor_clis
+    }
+    trusted_pairs.update(
+        (tuple(cli.command), tuple(cli.version_args)) for cli in ZeroTokenConfig().supervisor_clis
+    )
+
+    errors: list[dict[str, Any]] = []
+    for idx, cli in enumerate(incoming_cfg.supervisor_clis):
+        pair = (tuple(cli.command), tuple(cli.version_args))
+        if pair in trusted_pairs:
+            continue
+
+        raw_exe = cli.command[0].strip() if cli.command else ""
+        if (
+            not raw_exe
+            or any(ch in raw_exe for ch in ("/", "\\", ":", " ", "\t", "\x00"))
+            or ".." in raw_exe
+        ):
+            errors.append(
+                {
+                    "loc": ["supervisor_clis", str(idx), "command"],
+                    "msg": (
+                        f"Disallowed supervisor CLI executable path {raw_exe!r}; "
+                        "only allowlisted bare CLI names (gemini, codex, claude) may be "
+                        "configured via the Web UI."
+                    ),
+                }
+            )
+            continue
+
+        exe_stem = raw_exe.lower()
+        for suffix in (".exe", ".cmd", ".bat"):
+            if exe_stem.endswith(suffix):
+                exe_stem = exe_stem[: -len(suffix)]
+                break
+
+        if exe_stem not in _ALLOWED_UI_SUPERVISOR_EXECUTABLES:
+            errors.append(
+                {
+                    "loc": ["supervisor_clis", str(idx), "command"],
+                    "msg": (
+                        f"Disallowed supervisor CLI executable {raw_exe!r}; "
+                        f"allowed via Web UI: {sorted(_ALLOWED_UI_SUPERVISOR_EXECUTABLES)}."
+                    ),
+                }
+            )
+            continue
+
+        all_args = [*cli.command, *cli.version_args]
+        bad_arg = next(
+            (
+                arg
+                for arg in all_args
+                if _UNSAFE_UI_CLI_RE.search(arg) or any(ch in arg for ch in _CMD_UNSAFE_CHARS)
+            ),
+            None,
+        )
+        if bad_arg is not None:
+            errors.append(
+                {
+                    "loc": ["supervisor_clis", str(idx), "command"],
+                    "msg": f"Unsafe shell metacharacter in supervisor CLI argument {bad_arg!r}.",
+                }
+            )
+
+    return errors
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -228,7 +389,7 @@ def _list_available_config_paths(state: UIServerState) -> list[str]:
 
 
 def resolve_safe_config_path(state: UIServerState, raw_path: str | None) -> Path:
-    """Resolve a user-supplied YAML config path strictly inside `repo_path`."""
+    """Resolve a user-supplied YAML config path strictly to allowed config locations."""
     if raw_path is None or not raw_path.strip():
         return _resolve_active_config_path(state)
 
@@ -249,8 +410,10 @@ def resolve_safe_config_path(state: UIServerState, raw_path: str | None) -> Path
     for part in raw_parts:
         if not part or part in (".", ".."):
             raise HTTPException(status_code=400, detail=f"Unsafe config path segment: {part!r}")
-        if part.lower() == ".git":
-            raise HTTPException(status_code=400, detail="Config path inside .git is forbidden.")
+        if part.lower() in _FORBIDDEN_REPO_DIRS:
+            raise HTTPException(
+                status_code=400, detail=f"Config path inside {part!r} is forbidden."
+            )
 
     root = state.repo_path.resolve()
     candidate = (root / Path(*raw_parts)).resolve()
@@ -260,14 +423,29 @@ def resolve_safe_config_path(state: UIServerState, raw_path: str | None) -> Path
         raise HTTPException(
             status_code=400, detail="Config path must have a .yaml or .yml extension."
         )
+
     rel_parts = candidate.relative_to(root).parts
-    if any(p.lower() == ".git" for p in rel_parts):
-        raise HTTPException(status_code=400, detail="Config path inside .git is forbidden.")
+    if any(p.lower() in _FORBIDDEN_REPO_DIRS for p in rel_parts):
+        raise HTTPException(status_code=400, detail="Config path inside restricted directory.")
+
+    if state.config_path is not None and candidate == state.config_path:
+        return candidate
+
+    is_root_zerotoken_yaml = len(rel_parts) == 1 and rel_parts[0].lower().startswith("zerotoken.")
+    is_dot_zerotoken_yaml = len(rel_parts) == 2 and rel_parts[0].lower() == ".zerotoken"
+    if not (is_root_zerotoken_yaml or is_dot_zerotoken_yaml):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Config path must target zerotoken*.yaml at repository root or a "
+                ".yaml/.yml file inside .zerotoken/."
+            ),
+        )
     return candidate
 
 
 def resolve_safe_export_path(repo_root: Path, raw_path: str) -> Path:
-    """Resolve a markdown export path strictly inside `repo_root` and outside `.git`."""
+    """Resolve a markdown export path strictly inside `repo_root` with `.md` extension."""
     cleaned = raw_path.strip()
     if not cleaned:
         raise HTTPException(status_code=400, detail="Export path must not be empty.")
@@ -281,15 +459,19 @@ def resolve_safe_export_path(repo_root: Path, raw_path: str) -> Path:
     for part in parts:
         if not part or part in (".", ".."):
             raise HTTPException(status_code=400, detail=f"Unsafe export path segment: {part!r}")
-        if part.lower() == ".git":
-            raise HTTPException(status_code=400, detail="Export path inside .git is forbidden.")
+        if part.lower() in _FORBIDDEN_REPO_DIRS:
+            raise HTTPException(
+                status_code=400, detail=f"Export path inside {part!r} is forbidden."
+            )
 
     root = repo_root.resolve()
     candidate = (root / Path(*parts)).resolve()
     if candidate == root or not candidate.is_relative_to(root):
         raise HTTPException(status_code=400, detail="Export path escapes repository root.")
-    if any(p.lower() == ".git" for p in candidate.relative_to(root).parts):
-        raise HTTPException(status_code=400, detail="Export path inside .git is forbidden.")
+    if any(p.lower() in _FORBIDDEN_REPO_DIRS for p in candidate.relative_to(root).parts):
+        raise HTTPException(status_code=400, detail="Export path inside restricted directory.")
+    if candidate.suffix.lower() != ".md":
+        raise HTTPException(status_code=400, detail="Export path must have a .md extension.")
     return candidate
 
 
@@ -796,11 +978,15 @@ def create_app(
     config_path: Path | None = None,
     *,
     state: UIServerState | None = None,
+    auth_token: str | None = None,
+    allow_remote: bool = False,
 ) -> FastAPI:
     """Create and configure the ZeroToken local web UI FastAPI application."""
     server_state = state or UIServerState(
         repo_path=(repo_path or Path.cwd()).resolve(),
         config_path=config_path.resolve() if config_path is not None else None,
+        auth_token=auth_token or secrets.token_urlsafe(32),
+        allow_remote=allow_remote,
     )
 
     app = FastAPI(
@@ -812,10 +998,76 @@ def create_app(
     )
     app.state.zerotoken = server_state
 
-    async def get_index() -> HTMLResponse:
+    async def _security_middleware(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        host_header = (request.headers.get("host") or "").strip()
+        parsed_host = _parse_host_header(host_header)
+        if parsed_host is None:
+            return JSONResponse(
+                status_code=403,
+                content={"detail": f"Invalid or missing Host header: {host_header!r}"},
+            )
+        if not server_state.allow_remote and not _is_loopback_hostname(parsed_host[0]):
+            return JSONResponse(
+                status_code=403,
+                content={"detail": f"Non-loopback Host header rejected: {host_header!r}"},
+            )
+
+        origin = request.headers.get("origin")
+        if origin is not None:
+            if not _is_valid_origin_header(
+                origin, parsed_host, allow_remote=server_state.allow_remote
+            ):
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": f"Disallowed Origin header rejected: {origin!r}"},
+                )
+        elif request.method.upper() in {"POST", "PUT", "PATCH", "DELETE"}:
+            referer = request.headers.get("referer")
+            if referer is not None and not _is_valid_origin_header(
+                referer, parsed_host, allow_remote=server_state.allow_remote
+            ):
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Disallowed Referer header rejected."},
+                )
+
+        path = request.url.path
+        if path == "/api" or path.startswith("/api/"):
+            provided_token = _extract_request_token(request, allow_query=False)
+            if not provided_token or not hmac.compare_digest(
+                provided_token, server_state.auth_token
+            ):
+                return JSONResponse(
+                    status_code=401,
+                    content={"detail": f"Missing or invalid {_AUTH_HEADER_NAME} header."},
+                )
+
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("Cache-Control", "no-store")
+        if path == "/":
+            response.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'")
+        return response
+
+    app.middleware("http")(_security_middleware)
+
+    async def get_index(request: Request) -> HTMLResponse:
         if not _STATIC_INDEX.is_file():
             raise HTTPException(status_code=500, detail="UI static asset index.html missing.")
         html = _STATIC_INDEX.read_text(encoding="utf-8")
+        injected_token = ""
+        if not server_state.allow_remote:
+            injected_token = server_state.auth_token
+        else:
+            supplied = _extract_request_token(request, allow_query=True)
+            if supplied and hmac.compare_digest(supplied, server_state.auth_token):
+                injected_token = server_state.auth_token
+        html = html.replace(_AUTH_TOKEN_PLACEHOLDER, injected_token, 1)
         return HTMLResponse(content=html, media_type="text/html; charset=utf-8")
 
     async def get_meta() -> dict[str, Any]:
@@ -1043,9 +1295,7 @@ def create_app(
             raise HTTPException(status_code=400, detail="Malformed snapshot originals map.")
 
         raw_hashes = raw_manifest.get("post_run_hashes")
-        post_run_hashes: dict[str, str | None] = (
-            raw_hashes if isinstance(raw_hashes, dict) else {}
-        )
+        post_run_hashes: dict[str, str | None] = raw_hashes if isinstance(raw_hashes, dict) else {}
         records = raw_manifest.get("records")
         files_payload: list[dict[str, Any]] = []
         any_modified = False
@@ -1058,9 +1308,7 @@ def create_app(
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
 
             exists_on_disk = target_path.is_file()
-            current_sha256 = (
-                _sha256_bytes(target_path.read_bytes()) if exists_on_disk else None
-            )
+            current_sha256 = _sha256_bytes(target_path.read_bytes()) if exists_on_disk else None
             has_expected = rel_posix in post_run_hashes
             expected_sha256 = post_run_hashes.get(rel_posix) if has_expected else None
             modified_on_disk = bool(has_expected and current_sha256 != expected_sha256)
@@ -1468,6 +1716,27 @@ def create_app(
                         f"Configuration validation failed ({len(formatted_errors)} error(s))."
                     ),
                     "errors": formatted_errors,
+                },
+            )
+
+        existing_cfg = ZeroTokenConfig()
+        if target_path.is_file():
+            try:
+                existing_cfg = load_config(
+                    config_path=target_path, repo_root=server_state.repo_path
+                )
+            except (OSError, ValueError):
+                existing_cfg = ZeroTokenConfig()
+        cli_errors = _validate_ui_supervisor_clis(existing_cfg, validated)
+        if cli_errors:
+            return JSONResponse(
+                status_code=422,
+                content={
+                    "detail": (
+                        "Configuration rejected: arbitrary supervisor CLI executables or unsafe "
+                        "command arguments cannot be configured via the Web UI."
+                    ),
+                    "errors": cli_errors,
                 },
             )
 

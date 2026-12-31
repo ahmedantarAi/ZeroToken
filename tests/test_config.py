@@ -133,3 +133,38 @@ def test_config_forbids_unknown_keys_and_enforces_hard_caps(tmp_path: Path) -> N
 
     with pytest.raises(FileNotFoundError):
         load_config(config_path=tmp_path / "missing.yaml")
+
+
+def test_telemetry_state_dir_confined_inside_repo_root(tmp_path: Path) -> None:
+    """`telemetry.state_dir`, `db_filename`, and `trajectories_dirname` stay inside repo_root."""
+    for bad_state in ("../outside", "..\\outside", "/tmp/zt", "C:\\temp\\zt", ".git", ".github"):
+        with pytest.raises(ValidationError):
+            ZeroTokenConfig(telemetry={"state_dir": bad_state})  # type: ignore[arg-type]
+
+    for bad_db in ("../telemetry.db", "sub/telemetry.db", "C:telemetry.db"):
+        with pytest.raises(ValidationError):
+            ZeroTokenConfig(telemetry={"db_filename": bad_db})  # type: ignore[arg-type]
+
+    for bad_traj in ("../trajectories", "/abs/traj", ".git/traj"):
+        with pytest.raises(ValidationError):
+            ZeroTokenConfig(telemetry={"trajectories_dirname": bad_traj})  # type: ignore[arg-type]
+
+    ok_cfg = ZeroTokenConfig(
+        telemetry={  # type: ignore[arg-type]
+            "state_dir": ".zerotoken/custom",
+            "db_filename": "runs.db",
+            "trajectories_dirname": "traj/v1",
+        }
+    )
+    state_dir = ok_cfg.resolve_state_dir(tmp_path)
+    assert state_dir == (tmp_path / ".zerotoken" / "custom").resolve()
+    assert state_dir.is_relative_to(tmp_path.resolve())
+    assert ok_cfg.resolve_db_path(tmp_path) == state_dir / "runs.db"
+    assert ok_cfg.resolve_trajectories_path(tmp_path) == (
+        state_dir / "traj" / "v1" / "verified_fixes.jsonl"
+    )
+
+    # Even if mutated post-validation, resolve_state_dir still enforces containment
+    ok_cfg.telemetry.state_dir = "../escaped"
+    with pytest.raises(ValueError, match="traversal"):
+        ok_cfg.resolve_state_dir(tmp_path)

@@ -34,8 +34,7 @@ def _init_temp_repo(repo_dir: Path) -> None:
     (repo_dir / "tests").mkdir(parents=True, exist_ok=True)
     (repo_dir / "src" / "__init__.py").write_text("", encoding="utf-8")
     (repo_dir / "src" / "math_ops.py").write_text(
-        "def safe_divide(a: float, b: float) -> float:\n"
-        "    return a / b\n",
+        "def safe_divide(a: float, b: float) -> float:\n    return a / b\n",
         encoding="utf-8",
     )
     (repo_dir / "tests" / "test_math_ops.py").write_text(
@@ -65,9 +64,7 @@ async def _run_smoke() -> int:
         console.print("[bold red]SMOKE TEST NOT PASSED[/bold red]")
         return 1
 
-    console.print(
-        "Discovered Supervisor CLIs: " + ", ".join(adapter.name for adapter in adapters)
-    )
+    console.print("Discovered Supervisor CLIs: " + ", ".join(adapter.name for adapter in adapters))
 
     any_failed = False
     summary_rows: list[tuple[str, str, str, str, str]] = []
@@ -109,9 +106,7 @@ async def _run_smoke() -> int:
                 any_failed = True
                 cat = exc.error_category if isinstance(exc, CLIAdapterError) else "error"
                 console.print(f"[red]Supervisor CLI error on Tier {tier} [{cat}]:[/red] {exc}")
-                summary_rows.append(
-                    (f"Tier {tier} dry-run", "[red]FAIL[/red]", cat, "-", str(exc))
-                )
+                summary_rows.append((f"Tier {tier} dry-run", "[red]FAIL[/red]", cat, "-", str(exc)))
                 continue
 
             if res.warnings:

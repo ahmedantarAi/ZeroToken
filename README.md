@@ -60,12 +60,13 @@ flowchart TD
 - **Supervisor CLI (optional for Tier 1, required for Tier 2/3 & `hybrid`/`cloud` benchmarks):** locally installed & authenticated `gemini` and/or `codex` CLI
 
 ```bash
+# Core + dev + local Web UI (`zt ui`) — required for the full test suite
+pip install -e ".[dev,ui]"
+
+# Or install only core + dev (without Web UI)
 pip install -e ".[dev]"
 
-# Optional: Local desktop-style Web UI (`zt ui`)
-pip install -e ".[ui]"
-
-# Optional: tree-sitter AST extraction for JS/TS and non-Python files
+# Optional/experimental: tree-sitter dependencies (non-Python skeleton extraction currently uses regex fallback)
 pip install -e ".[treesitter]"
 ```
 
@@ -246,14 +247,18 @@ Measured on Windows with local Ollama (`qwen2.5-coder:7b`) and Codex CLI (`gpt-5
 ## Development & Verification
 
 ```bash
-# Fast offline unit, CLI, and UI API test suite (131 tests)
+# Install dev + ui extras so FastAPI Web UI API tests execute instead of skipping
+pip install -e ".[dev,ui]"
+
+# Fast offline unit, CLI, and UI API test suite
 python -m pytest -m "not slow" -q
 
 # Slow integration checks (live subprocess & 15-task initial-failure + reference-solution verification)
 python -m pytest -m slow -q
 
-# Lint & strict type checking (37 source files)
-ruff check .
+# Lint, formatting & strict type checking
+ruff check src benchmarks tests scripts
+ruff format --check src benchmarks tests scripts
 mypy --strict src benchmarks
 ```
 
@@ -261,7 +266,7 @@ mypy --strict src benchmarks
 
 ## Known Limitations
 
-- **Windows-Tested Primary Target:** End-to-end development, `.CMD` shim handling, and CI (`windows-latest`) are verified on Windows; Linux/macOS environments are not exercised in CI.
+- **Windows-First Primary Target:** End-to-end development and `.CMD` shim handling were built Windows-first; CI exercises both `windows-latest` and `ubuntu-latest` on Python 3.11 and 3.13, while macOS is not exercised in CI.
 - **7B Local Model Ceiling:** Small local models (e.g., `7B` parameters) reliably handle localized bugfixes and focused edits, but struggle on multi-module refactors or concurrency fixes without Supervisor DAG planning or escalation hints.
 - **Small Benchmark Repositories:** The bundled 15-task suite (`benchmarks/tasks.yaml`) evaluates self-contained stdlib-only Python repos rather than large, polyglot production monorepos.
 - **Router-Aligned Task Wording:** In `--tier auto` mode, the deterministic Complexity Gate uses keyword and candidate-file heuristics; ambiguous or tersely worded prompts may route suboptimally unless overridden explicitly with `--tier 1|2|3`.

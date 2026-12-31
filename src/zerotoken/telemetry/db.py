@@ -190,9 +190,7 @@ class TelemetryDB:
             await cursor.close()
             for col_name, col_ddl in _RUNS_MIGRATION_COLUMNS:
                 if col_name not in existing_cols:
-                    await conn.execute(
-                        f"ALTER TABLE runs ADD COLUMN {col_name} {col_ddl};"
-                    )
+                    await conn.execute(f"ALTER TABLE runs ADD COLUMN {col_name} {col_ddl};")
             await conn.commit()
 
     async def record_run_start(

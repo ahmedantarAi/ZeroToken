@@ -168,4 +168,3 @@ async def test_telemetry_db_excludes_unfinalized_runs(tmp_path: Path) -> None:
     assert agg["total_runs"] == 1
     assert agg["passed_runs"] == 1
     assert agg["total_cloud_calls"] == 1
-

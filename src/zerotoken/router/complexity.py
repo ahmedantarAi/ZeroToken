@@ -114,9 +114,7 @@ def _parse_tier_override(tier_override: str | ComplexityTier) -> ComplexityTier 
         return ComplexityTier.SINGLE_CLI_HYBRID
     if normalized == "3":
         return ComplexityTier.DUAL_CLI_COUNCIL
-    raise ValueError(
-        f"Invalid tier override {tier_override!r}; expected 'auto', '1', '2', or '3'."
-    )
+    raise ValueError(f"Invalid tier override {tier_override!r}; expected 'auto', '1', '2', or '3'.")
 
 
 def classify_complexity(

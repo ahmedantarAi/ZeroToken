@@ -133,10 +133,7 @@ def test_patcher_dedent_fuzzy_and_line_prefix_fallback(tmp_path: Path) -> None:
             SearchReplaceBlock(
                 file_path="nested.py",
                 action="edit",
-                search=(
-                    "L2:     def area(self, w: int, h: int) -> int:\n"
-                    "L3:         return w * h"
-                ),
+                search=("L2:     def area(self, w: int, h: int) -> int:\nL3:         return w * h"),
                 replace=(
                     "L2:     def area(self, w: int, h: int) -> int:\n"
                     "L3:         return max(0, w * h)"

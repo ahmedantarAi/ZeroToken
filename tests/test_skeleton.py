@@ -25,10 +25,7 @@ def test_skeleton_ast_omits_bodies_and_handles_syntax_error(tmp_path: Path) -> N
     )
     broken = tmp_path / "broken.py"
     broken.write_text(
-        "def valid_header(x: int) -> int:\n"
-        "    return x\n\n"
-        "def broken_header(:\n"
-        "    pass\n",
+        "def valid_header(x: int) -> int:\n    return x\n\ndef broken_header(:\n    pass\n",
         encoding="utf-8",
     )
 
@@ -140,11 +137,7 @@ def test_detect_git_recent_files_filters_deleted(
 
     def _fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
         if "status" in cmd:
-            payload = (
-                b" M kept.py\x00"
-                b" D deleted_file.py\x00"
-                b"R  renamed_new.py\x00renamed_old.py\x00"
-            )
+            payload = b" M kept.py\x00 D deleted_file.py\x00R  renamed_new.py\x00renamed_old.py\x00"
             return subprocess.CompletedProcess(cmd, 0, stdout=payload, stderr=b"")
         return subprocess.CompletedProcess(
             cmd,

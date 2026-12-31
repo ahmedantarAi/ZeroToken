@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="zt-auth-token" content="__ZEROTOKEN_AUTH_TOKEN__">
   <title>ZeroToken — Local Hybrid Orchestrator</title>
   <style>
     :root {
@@ -2211,10 +2212,26 @@
         return TIER_LABELS[Number(tier)] || "";
       }
 
+      const AUTH_TOKEN = (() => {
+        const meta = document.querySelector('meta[name="zt-auth-token"]');
+        const raw = meta ? (meta.getAttribute("content") || "").trim() : "";
+        if (window.location.search && window.location.search.includes("token=")) {
+          try {
+            window.history.replaceState({}, "", window.location.pathname + window.location.hash);
+          } catch (_err) {}
+        }
+        return raw && !raw.startsWith("__ZEROTOKEN_") ? raw : "";
+      })();
+
       async function apiFetch(url, options) {
+        const reqHeaders = {
+          "Content-Type": "application/json",
+          ...(AUTH_TOKEN ? { "X-ZeroToken-Token": AUTH_TOKEN } : {}),
+          ...(options && options.headers ? options.headers : {}),
+        };
         const resp = await fetch(url, {
-          headers: { "Content-Type": "application/json", ...(options && options.headers ? options.headers : {}) },
           ...options,
+          headers: reqHeaders,
         });
         const text = await resp.text();
         let data = {};

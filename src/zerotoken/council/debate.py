@@ -44,9 +44,7 @@ class PlanSecurityError(RuntimeError):
 
     def __init__(self, violations: list[str]) -> None:
         self.violations = violations
-        super().__init__(
-            "ExecutionPlan failed security validation: " + "; ".join(violations)
-        )
+        super().__init__("ExecutionPlan failed security validation: " + "; ".join(violations))
 
 
 class FailoverEvent(BaseModel):
@@ -105,16 +103,12 @@ def validate_execution_plan_security(plan: ExecutionPlan, repo_root: Path) -> li
             try:
                 resolve_safe_repo_path(repo_root, target)
             except PathContainmentError as exc:
-                violations.append(
-                    f"SubTask {subtask.id!r} target_file {target!r} rejected: {exc}"
-                )
+                violations.append(f"SubTask {subtask.id!r} target_file {target!r} rejected: {exc}")
         if subtask.verification_cmd:
             try:
                 validate_verification_command_syntax(subtask.verification_cmd)
             except VerificationCommandError as exc:
-                violations.append(
-                    f"SubTask {subtask.id!r} verification_cmd rejected: {exc}"
-                )
+                violations.append(f"SubTask {subtask.id!r} verification_cmd rejected: {exc}")
 
     return violations
 
@@ -436,9 +430,7 @@ class SupervisorCouncil:
 
         architect = self.adapters[0]
         if len(self.adapters) >= 2:
-            mode: Literal["single_cli_adversarial", "cross_model_council"] = (
-                "cross_model_council"
-            )
+            mode: Literal["single_cli_adversarial", "cross_model_council"] = "cross_model_council"
             critic = self.adapters[1]
         else:
             mode = "single_cli_adversarial"

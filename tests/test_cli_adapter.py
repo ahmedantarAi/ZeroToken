@@ -286,9 +286,9 @@ async def test_cli_error_classification_skips_format_repair_retry(
         (1, b"", b"401 UNAUTHENTICATED: API key not valid"),
         (
             0,
-            json.dumps(
-                {"error": {"code": 401, "message": "ACCESS_TOKEN_TYPE_UNSUPPORTED"}}
-            ).encode("utf-8"),
+            json.dumps({"error": {"code": 401, "message": "ACCESS_TOKEN_TYPE_UNSUPPORTED"}}).encode(
+                "utf-8"
+            ),
             b"",
         ),
     ]:

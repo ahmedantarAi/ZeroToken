@@ -31,15 +31,11 @@ class ContextSlice(BaseModel):
 
 
 def _number_lines(lines: list[str], start_line: int = 1) -> str:
-    return "\n".join(
-        f"L{idx}: {line}" for idx, line in enumerate(lines, start=start_line)
-    )
+    return "\n".join(f"L{idx}: {line}" for idx, line in enumerate(lines, start=start_line))
 
 
 def _extract_keywords(subtask: SubTask) -> set[str]:
-    text = " ".join(
-        [subtask.title, subtask.instructions, *subtask.acceptance_criteria]
-    )
+    text = " ".join([subtask.title, subtask.instructions, *subtask.acceptance_criteria])
     return {w.lower() for w in _KEYWORD_RE.findall(text)}
 
 
@@ -74,9 +70,7 @@ def _window_oversized_file(
     if len(anchor_lines) <= 1 and total > 30:
         anchor_lines.add(max(1, total - 15))
 
-    raw_windows = [
-        (max(1, line - 4), min(total, line + 12)) for line in sorted(anchor_lines)
-    ]
+    raw_windows = [(max(1, line - 4), min(total, line + 12)) for line in sorted(anchor_lines)]
     merged: list[list[int]] = []
     for start, end in raw_windows:
         if merged and start <= merged[-1][1] + 2:
@@ -167,9 +161,7 @@ def _find_local_imports(repo_root: Path, target_path: Path, source: str) -> list
                         seen.add(match)
                         found.append(match)
         elif isinstance(node, ast.ImportFrom):
-            for match in _resolve_module_to_file(
-                repo_root, target_path, node.module, node.level
-            ):
+            for match in _resolve_module_to_file(repo_root, target_path, node.module, node.level):
                 if match not in seen:
                     seen.add(match)
                     found.append(match)
@@ -263,18 +255,14 @@ def build_context_slice(
     # Reserve at least 20% of budget for imports/tests when remaining files are large
     target_total_budget = max(256, int((max_chars - used_chars) * 0.78))
     per_target_budget = (
-        max(256, target_total_budget // max(1, len(resolved_targets)))
-        if resolved_targets
-        else 0
+        max(256, target_total_budget // max(1, len(resolved_targets))) if resolved_targets else 0
     )
 
     discovered_imports: list[Path] = []
     discovered_tests: list[Path] = []
 
     for rel_posix, target_path, is_ancestor in resolved_targets:
-        file_label = (
-            "Upstream Ancestor File (Editable on Repair)" if is_ancestor else "Target File"
-        )
+        file_label = "Upstream Ancestor File (Editable on Repair)" if is_ancestor else "Target File"
         trunc_label = (
             "Upstream Ancestor File (Truncated)" if is_ancestor else "Target File (Truncated)"
         )

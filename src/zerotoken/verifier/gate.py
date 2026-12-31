@@ -16,18 +16,33 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from zerotoken.cli_adapters.base import resolve_windows_executable
+from zerotoken.cli_adapters.base import _CMD_UNSAFE_CHARS, resolve_windows_executable
 from zerotoken.config import VerifierConfig
 from zerotoken.local.patcher import resolve_safe_repo_path
 from zerotoken.schemas import VerificationResult
 
-_SHELL_METACHAR_RE = re.compile(r"(?:&&|\|\||[;|><`\n\r]|\$\()")
+_SHELL_METACHAR_RE = re.compile(r"(?:&&|\|\||[;&%^|><`\n\r]|\$\()")
 _FAILED_NODE_RE = re.compile(r"^FAILED\s+(\S+)", flags=re.MULTILINE)
 logger = logging.getLogger(__name__)
 _EMITTED_FALLBACK_WARNINGS: set[str] = set()
 _ALLOWLISTED_RUNNERS = {"pytest", "python", "python3", "ruff", "mypy", "npm", "mvn"}
 _ALLOWLISTED_PY_MODULES = {"pytest", "unittest", "ruff", "mypy"}
 _ALLOWLISTED_NPM_SCRIPTS = {"test", "lint", "typecheck"}
+_ALLOWLISTED_MVN_GOALS = {"test", "verify", "compile"}
+_ALLOWLISTED_MVN_FLAGS = {
+    "-q",
+    "--quiet",
+    "-B",
+    "--batch-mode",
+    "-o",
+    "--offline",
+    "-e",
+    "--errors",
+    "-X",
+    "--debug",
+    "-ntp",
+    "--no-transfer-progress",
+}
 _ENV_ERROR_SNIPPETS = (
     "no module named pytest",
     "no module named unittest",
@@ -112,6 +127,18 @@ def resolve_runner_executable(runner_name: str, repo_root: Path) -> tuple[str | 
     return resolved, False
 
 
+def _validate_verification_cmd_argv(resolved_exe: str, args: list[str]) -> None:
+    """Reject Windows `.CMD`/`.BAT` shell metacharacters and quotes in argv."""
+    if not resolved_exe.lower().endswith((".cmd", ".bat")):
+        return
+    for arg in args:
+        for ch in _CMD_UNSAFE_CHARS:
+            if ch in arg:
+                raise VerificationCommandError(
+                    f"Unsafe character {ch!r} in Windows .CMD/.BAT verification argument {arg!r}"
+                )
+
+
 def validate_verification_command_syntax(cmd: str) -> tuple[str, list[str], str]:
     """Validate an allowlisted verification command without touching PATH/disk."""
     stripped = cmd.strip()
@@ -134,8 +161,7 @@ def validate_verification_command_syntax(cmd: str) -> tuple[str, list[str], str]
     base = PureWindowsPath(tokens[0]).stem.lower()
     if base not in _ALLOWLISTED_RUNNERS:
         raise VerificationCommandError(
-            f"Disallowed verification runner {tokens[0]!r}; "
-            f"allowed: {sorted(_ALLOWLISTED_RUNNERS)}"
+            f"Disallowed verification runner {tokens[0]!r}; allowed: {sorted(_ALLOWLISTED_RUNNERS)}"
         )
 
     runner_kind = base
@@ -154,8 +180,32 @@ def validate_verification_command_syntax(cmd: str) -> tuple[str, list[str], str]
         elif sub == "run" and len(tokens) >= 3 and tokens[2].lower() in _ALLOWLISTED_NPM_SCRIPTS:
             pass
         else:
+            raise VerificationCommandError(f"Disallowed npm verification subcommand in {cmd!r}")
+    elif base == "mvn":
+        mvn_args = tokens[1:]
+        if not mvn_args:
             raise VerificationCommandError(
-                f"Disallowed npm verification subcommand in {cmd!r}"
+                "mvn verification_cmd must specify an allowlisted goal (test, verify, compile)"
+            )
+        seen_goal = False
+        for tok in mvn_args:
+            if ":" in tok or tok.startswith("-D") or tok.startswith("--define"):
+                raise VerificationCommandError(
+                    f"Disallowed mvn plugin goal or system property in {cmd!r}: {tok!r}"
+                )
+            if tok.startswith("-"):
+                if tok not in _ALLOWLISTED_MVN_FLAGS:
+                    raise VerificationCommandError(f"Disallowed mvn flag in {cmd!r}: {tok!r}")
+            else:
+                if tok.lower() not in _ALLOWLISTED_MVN_GOALS:
+                    raise VerificationCommandError(
+                        f"Disallowed mvn goal in {cmd!r}: {tok!r}; "
+                        f"allowed: {sorted(_ALLOWLISTED_MVN_GOALS)}"
+                    )
+                seen_goal = True
+        if not seen_goal:
+            raise VerificationCommandError(
+                f"mvn verification_cmd must include at least one allowlisted goal: {cmd!r}"
             )
 
     return base, tokens[1:], runner_kind
@@ -176,6 +226,7 @@ def parse_verification_command(
     if base == "pytest" and not from_venv and resolved_exe == sys.executable:
         args = ["-m", "pytest", *args]
 
+    _validate_verification_cmd_argv(resolved_exe, args)
     return resolved_exe, args, runner_kind, from_venv
 
 
@@ -206,6 +257,7 @@ async def _run_subprocess(
     cwd: Path,
     timeout_sec: float,
 ) -> tuple[int, str]:
+    _validate_verification_cmd_argv(exe, args)
     env = dict(os.environ)
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
@@ -419,7 +471,7 @@ async def run_verification_gate(
             if not ruff_from_venv:
                 _emit_fallback_warning_once("ruff", ruff_exe, notes)
             try:
-                ruff_args = ["check", "--select", cfg.ruff_blocking_rules, *active_py_files]
+                ruff_args = ["check", "--select", cfg.ruff_blocking_rules, "--", *active_py_files]
                 ruff_rc, ruff_out = await _run_subprocess(
                     exe=ruff_exe,
                     args=ruff_args,
@@ -444,6 +496,44 @@ async def run_verification_gate(
                     lint_ok=False,
                     tests_ok=False,
                     error_summary=f"Ruff blocking lint failed ({cfg.ruff_blocking_rules})",
+                    raw_output_tail=tail,
+                    duration_sec=time.perf_counter() - started,
+                )
+
+    # 2b. Optional mypy type-check gate scoped strictly to active Python files
+    if cfg.enable_mypy and active_py_files:
+        mypy_exe, mypy_from_venv = resolve_runner_executable("mypy", root)
+        if mypy_exe is None:
+            notes.append("Note: mypy not found; skipping type-check gate.")
+        else:
+            if not mypy_from_venv:
+                _emit_fallback_warning_once("mypy", mypy_exe, notes)
+            try:
+                mypy_args = ["--", *active_py_files]
+                mypy_rc, mypy_out = await _run_subprocess(
+                    exe=mypy_exe,
+                    args=mypy_args,
+                    cwd=root,
+                    timeout_sec=cfg.command_timeout_sec,
+                )
+            except TimeoutError as exc:
+                return VerificationResult(
+                    passed=False,
+                    syntax_ok=True,
+                    lint_ok=False,
+                    tests_ok=False,
+                    error_summary=str(exc),
+                    raw_output_tail=str(exc),
+                    duration_sec=time.perf_counter() - started,
+                )
+            if mypy_rc != 0:
+                tail = trim_output_tail(mypy_out, cfg.max_output_tail_lines)
+                return VerificationResult(
+                    passed=False,
+                    syntax_ok=True,
+                    lint_ok=False,
+                    tests_ok=False,
+                    error_summary="Mypy type check failed",
                     raw_output_tail=tail,
                     duration_sec=time.perf_counter() - started,
                 )
@@ -478,9 +568,7 @@ async def run_verification_gate(
     exe, args, runner_kind, from_venv = parse_verification_command(effective_cmd, root)
     if not from_venv:
         fallback_desc = (
-            f"{exe} -m pytest"
-            if exe == sys.executable and args[:2] == ["-m", "pytest"]
-            else exe
+            f"{exe} -m pytest" if exe == sys.executable and args[:2] == ["-m", "pytest"] else exe
         )
         _emit_fallback_warning_once(runner_kind, fallback_desc, notes)
 
@@ -504,9 +592,7 @@ async def run_verification_gate(
 
     if test_rc == 0:
         if baseline is not None and not baseline.baseline_passed:
-            notes.append(
-                f"Pre-existing baseline failures noted: {baseline.baseline_error_summary}"
-            )
+            notes.append(f"Pre-existing baseline failures noted: {baseline.baseline_error_summary}")
         combined_tail = "\n".join(part for part in (*notes, test_out) if part)
         return VerificationResult(
             passed=True,
